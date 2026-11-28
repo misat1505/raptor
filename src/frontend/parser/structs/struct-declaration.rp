@@ -345,7 +345,7 @@ extend Parser {
                         }
 
                         if (type_call matches ResultTypeNode::Ok(type_node)) {
-                            let stmt_block_call = self.parse_statement_block();
+                            let stmt_block_call = self.parse_function_body();
                             if (stmt_block_call matches ResultOptionBlockNode::Err(err)) {
                                 return ResultOptionTypeMethodNode::Err(err);
                             }

@@ -82,6 +82,254 @@ enum TokenCategory derives Debug {
     Interface,
     Implements
 
+    # Numeric tag of the variant. Comparing categories through `debug()` builds a string for
+    # each side on every call, and the parser does that for nearly every token.
+    fn tag(self): i64 {
+        match (self) {
+            TokenCategory::Greater {
+                return 0;
+            },
+            TokenCategory::GreaterOrEqual {
+                return 1;
+            },
+            TokenCategory::Less {
+                return 2;
+            },
+            TokenCategory::LessOrEqual {
+                return 3;
+            },
+            TokenCategory::Equal {
+                return 4;
+            },
+            TokenCategory::NotEqual {
+                return 5;
+            },
+            TokenCategory::Plus {
+                return 6;
+            },
+            TokenCategory::Minus {
+                return 7;
+            },
+            TokenCategory::Multiply {
+                return 8;
+            },
+            TokenCategory::Divide {
+                return 9;
+            },
+            TokenCategory::Modulo {
+                return 10;
+            },
+            TokenCategory::Negate {
+                return 11;
+            },
+            TokenCategory::And {
+                return 12;
+            },
+            TokenCategory::Or {
+                return 13;
+            },
+            TokenCategory::ParenOpen {
+                return 14;
+            },
+            TokenCategory::ParenClose {
+                return 15;
+            },
+            TokenCategory::BracketOpen {
+                return 16;
+            },
+            TokenCategory::BracketClose {
+                return 17;
+            },
+            TokenCategory::BraceOpen {
+                return 18;
+            },
+            TokenCategory::BraceClose {
+                return 19;
+            },
+            TokenCategory::For {
+                return 20;
+            },
+            TokenCategory::While {
+                return 21;
+            },
+            TokenCategory::If {
+                return 22;
+            },
+            TokenCategory::Else {
+                return 23;
+            },
+            TokenCategory::As {
+                return 24;
+            },
+            TokenCategory::Fn {
+                return 25;
+            },
+            TokenCategory::True {
+                return 26;
+            },
+            TokenCategory::False {
+                return 27;
+            },
+            TokenCategory::Return {
+                return 28;
+            },
+            TokenCategory::Switch {
+                return 29;
+            },
+            TokenCategory::Break {
+                return 30;
+            },
+            TokenCategory::Continue {
+                return 31;
+            },
+            TokenCategory::Import {
+                return 32;
+            },
+            TokenCategory::Bool {
+                return 33;
+            },
+            TokenCategory::String {
+                return 34;
+            },
+            TokenCategory::I8 {
+                return 35;
+            },
+            TokenCategory::I16 {
+                return 36;
+            },
+            TokenCategory::I32 {
+                return 37;
+            },
+            TokenCategory::I64 {
+                return 38;
+            },
+            TokenCategory::U8 {
+                return 39;
+            },
+            TokenCategory::U16 {
+                return 40;
+            },
+            TokenCategory::U32 {
+                return 41;
+            },
+            TokenCategory::U64 {
+                return 42;
+            },
+            TokenCategory::F64 {
+                return 43;
+            },
+            TokenCategory::Void {
+                return 44;
+            },
+            TokenCategory::Char {
+                return 45;
+            },
+            TokenCategory::Assign {
+                return 46;
+            },
+            TokenCategory::PlusEquals {
+                return 47;
+            },
+            TokenCategory::MinusEquals {
+                return 48;
+            },
+            TokenCategory::TimesEquals {
+                return 49;
+            },
+            TokenCategory::DivideEquals {
+                return 50;
+            },
+            TokenCategory::ModuloEquals {
+                return 51;
+            },
+            TokenCategory::Colon {
+                return 52;
+            },
+            TokenCategory::DoubleColon {
+                return 53;
+            },
+            TokenCategory::Semicolon {
+                return 54;
+            },
+            TokenCategory::Comma {
+                return 55;
+            },
+            TokenCategory::Reference {
+                return 56;
+            },
+            TokenCategory::Arrow {
+                return 57;
+            },
+            TokenCategory::STX {
+                return 58;
+            },
+            TokenCategory::ETX {
+                return 59;
+            },
+            TokenCategory::Identifier {
+                return 60;
+            },
+            TokenCategory::Comment {
+                return 61;
+            },
+            TokenCategory::CharValue {
+                return 62;
+            },
+            TokenCategory::StringValue {
+                return 63;
+            },
+            TokenCategory::I64Value {
+                return 64;
+            },
+            TokenCategory::F64Value {
+                return 65;
+            },
+            TokenCategory::Extern {
+                return 66;
+            },
+            TokenCategory::Let {
+                return 67;
+            },
+            TokenCategory::Struct {
+                return 68;
+            },
+            TokenCategory::Dot {
+                return 69;
+            },
+            TokenCategory::Enum {
+                return 70;
+            },
+            TokenCategory::Match {
+                return 71;
+            },
+            TokenCategory::Rest {
+                return 72;
+            },
+            TokenCategory::Derives {
+                return 73;
+            },
+            TokenCategory::Matches {
+                return 74;
+            },
+            TokenCategory::Not {
+                return 75;
+            },
+            TokenCategory::Extend {
+                return 76;
+            },
+            TokenCategory::Interface {
+                return 77;
+            },
+            TokenCategory::Implements {
+                return 78;
+            }
+        }
+    }
+
+    fn same_as(self, &TokenCategory other): bool {
+        return self.tag() == other.tag();
+    }
+
     fn to_string(self): str {
         match (self) {
             TokenCategory::Greater {

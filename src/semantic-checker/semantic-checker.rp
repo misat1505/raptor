@@ -7,6 +7,7 @@ import "./semantic-helpers.rp";
 import "../std-functions/std-function.rp";
 import "../std-functions/check-std-call.rp";
 import "./stack/stack.rp";
+import "./focus-filter.rp";
 import "./type-alu/type-alu.rp";
 
 
@@ -37,7 +38,10 @@ struct SemanticChecker {
     OptionFunctionDeclaration current_function,
     HoverInfo[] hovers,
     DefinitionInfo[] definitions,
-    StdFunctionRegistry std_function_registry
+    StdFunctionRegistry std_function_registry,
+    # Language server only: when set, bodies and hover / definition records that belong to other
+    # files are skipped (see focus-filter.rp). Disabled by default.
+    FocusFilter focus
 
     fn new(): SemanticChecker {
         return SemanticChecker {
@@ -47,8 +51,24 @@ struct SemanticChecker {
             current_function: OptionFunctionDeclaration::None,
             hovers: [],
             definitions: [],
-            std_function_registry: StdFunctionRegistry.new()
+            std_function_registry: StdFunctionRegistry.new(),
+            focus: FocusFilter.disabled()
         };
+    }
+
+    # Restricts the analysis to what is located in `path` (see FocusFilter).
+    fn set_focus(self, str path): void {
+        self.focus = FocusFilter.new(path);
+    }
+
+    fn in_focus(self, Span span): bool {
+        if (self.focus.focus.size() == 0) {
+            return true;
+        }
+        if (span.start.filename matches OptionStr::Some(path)) {
+            return self.focus.accepts(path);
+        }
+        return true;
     }
 
     fn check(self, &Program program): void {
@@ -90,6 +110,9 @@ struct SemanticChecker {
     }
 
     fn identifier_hover(self, Type data_type, IdentifierNode identifier): void {
+        if (!self.in_focus(identifier.span)) {
+            return;
+        }
         let contents =
             "```raptor\n"
                 + SemanticChecker.type_prefix(data_type)
@@ -101,6 +124,9 @@ struct SemanticChecker {
     }
 
     fn type_hover(self, Type data_type, Span span): void {
+        if (!self.in_focus(span)) {
+            return;
+        }
         let contents =
             "```raptor\n"
                 + SemanticChecker.type_prefix(data_type)
@@ -110,20 +136,32 @@ struct SemanticChecker {
     }
 
     fn push_definition(self, Span use_span, Span def_span): void {
+        if (!self.in_focus(use_span)) {
+            return;
+        }
         self.definitions.push(DefinitionInfo { use_span, def_span });
     }
 
     fn struct_hover(self, str name, Span span): void {
+        if (!self.in_focus(span)) {
+            return;
+        }
         let contents = "```raptor\nstruct " + name + "\n```";
         self.hovers.push(HoverInfo { span, contents });
     }
 
     fn enum_hover(self, str name, Span span): void {
+        if (!self.in_focus(span)) {
+            return;
+        }
         let contents = "```raptor\nenum " + name + "\n```";
         self.hovers.push(HoverInfo { span, contents });
     }
 
     fn function_hover(self, str name, ParameterNode[] params, Type ret, Span span): void {
+        if (!self.in_focus(span)) {
+            return;
+        }
         let sig = "fn " + name + "(";
         for (let i = 0; i < params.size(); i += 1) {
             if (i > 0) {
@@ -141,6 +179,9 @@ struct SemanticChecker {
     }
 
     fn method_call_hover(self, str instance, &TypeMethod tm, Span span): void {
+        if (!self.in_focus(span)) {
+            return;
+        }
         let sig = "fn " + instance + '.' + tm.identifier.value + "(";
         if (tm.self_identifier matches OptionIdentifierNode::Some) {
             sig += "self";
@@ -164,6 +205,9 @@ struct SemanticChecker {
     }
 
     fn derive_hover(self, str identifier_name, IdentifierNode derive): void {
+        if (!self.in_focus(derive.span)) {
+            return;
+        }
         let snake = to_snake_case(identifier_name);
 
         if (derive.value == "Debug") {
@@ -224,6 +268,48 @@ struct SemanticChecker {
                     + "\n"
                     + "```";
             self.hovers.push(HoverInfo { span: derive.span, contents });
+        }
+    }
+
+    # Hover + go-to-definition on the *whole* parameter (type and name), pointing at the declared
+    # type. A call site records exactly this (check_arguments resolves the parameter type with the
+    # parameter's span), but only for functions that happen to be called from a checked body.
+    # Doing it where the parameter is declared makes it independent of the callers.
+    fn declared_type_info(self, &Program program, Type ty, Span span): void {
+        if (!self.in_focus(span)) {
+            return;
+        }
+        match (ty) {
+            Type::Unresolved(name) {
+                for (let i = 0; i < program.declared_types.size(); i += 1) {
+                    let dt = program.declared_types[i].value;
+                    let n = "";
+                    match (dt) {
+                        DeclaredType::Struct(s) {
+                            n = s.identifier.value;
+                        },
+                        DeclaredType::Enum(e) {
+                            n = e.identifier.value;
+                        }
+                    }
+                    if (n == name) {
+                        self.push_definition(span, program.declared_types[i].span);
+                        match (dt) {
+                            DeclaredType::Struct {
+                                self.struct_hover(name, span);
+                            },
+                            DeclaredType::Enum {
+                                self.enum_hover(name, span);
+                            }
+                        }
+                        return;
+                    }
+                }
+            },
+            Type::Vector(inner) {
+                self.declared_type_info(&program, inner, span);
+            },
+            rest {}
         }
     }
 
@@ -315,6 +401,9 @@ struct SemanticChecker {
     }
 
     fn interface_hover(self, str name, Span span): void {
+        if (!self.in_focus(span)) {
+            return;
+        }
         let contents = "```raptor\ninterface " + name + "\n```";
         self.hovers.push(HoverInfo { span, contents });
     }
@@ -655,6 +744,10 @@ struct SemanticChecker {
 
         for (let i = 0; i < program.functions.size(); i += 1) {
             let function = program.functions[i];
+            # Language server: a function that lives in another file is not shown anywhere.
+            if (!self.in_focus(function.value.identifier.span)) {
+                continue;
+            }
             self.stack.push_frame();
 
             if (
@@ -672,6 +765,11 @@ struct SemanticChecker {
 
             for (let p = 0; p < function.value.parameters.size(); p += 1) {
                 let param = function.value.parameters[p];
+                self.declared_type_info(
+                    &program,
+                    param.value.parameter_type.value,
+                    param.span
+                );
                 if (
                     self.resolve_type(
                         &program,
@@ -773,6 +871,10 @@ struct SemanticChecker {
     ): void {
         for (let i = 0; i < methods.size(); i += 1) {
             let method = methods[i];
+            # Methods of a type may be spread over files (`extend` blocks): decide per method.
+            if (!self.in_focus(method.value.identifier.span)) {
+                continue;
+            }
             self.stack.push_frame();
 
             match (
@@ -820,6 +922,11 @@ struct SemanticChecker {
 
             for (let p = 0; p < method.value.parameters.size(); p += 1) {
                 let param = method.value.parameters[p];
+                self.declared_type_info(
+                    &program,
+                    param.value.parameter_type.value,
+                    param.span
+                );
 
                 match (
                     self.resolve_type(
@@ -1401,12 +1508,14 @@ struct SemanticChecker {
                                                 + arm.value.variant_name.value
                                                 + payload_txt
                                                 + "\n```";
-                                        self.hovers.push(
-                                            HoverInfo {
-                                                span: arm.value.variant_name.span,
-                                                contents
-                                            }
-                                        );
+                                        if (self.in_focus(arm.value.variant_name.span)) {
+                                            self.hovers.push(
+                                                HoverInfo {
+                                                    span: arm.value.variant_name.span,
+                                                    contents
+                                                }
+                                            );
+                                        }
                                     }
                                 }
 
@@ -2512,7 +2621,9 @@ struct SemanticChecker {
                                 + el.variant_name.value
                                 + payload_txt
                                 + "\n```";
-                        self.hovers.push(HoverInfo { span: el.variant_name.span, contents });
+                        if (self.in_focus(el.variant_name.span)) {
+                            self.hovers.push(HoverInfo { span: el.variant_name.span, contents });
+                        }
                     }
                 }
 

@@ -59,17 +59,33 @@ struct BackendDiagnostic {
     span: BackendSpan,
 }
 
+/// Hovers and definitions are sent as flat arrays (a payload holds tens of thousands of
+/// them), and a span's file is an index into the payload's `files` table:
+///   hover:      [file, start_line, start_column, end_line, end_column, start_offset, end_offset, contents]
+///   definition: [<use span: the same 7 numbers>, <definition span: the same 7 numbers>]
 #[derive(Debug, Clone, Deserialize)]
-struct BackendHover {
-    span: BackendSpan,
-    contents: String,
-}
+struct CompactHover(usize, i64, i64, i64, i64, i64, i64, String);
 
 #[derive(Debug, Clone, Deserialize)]
-struct BackendDefinition {
-    #[serde(rename = "use")]
-    use_span: BackendSpan,
-    def: BackendSpan,
+struct CompactDefinition(
+    usize, i64, i64, i64, i64, i64, i64, // use span
+    usize, i64, i64, i64, i64, i64, i64, // definition span
+);
+
+fn compact_span(
+    files: &[String],
+    file: usize,
+    (sl, sc, el, ec, so, eo): (i64, i64, i64, i64, i64, i64),
+) -> BackendSpan {
+    BackendSpan {
+        file: files.get(file).cloned().unwrap_or_default(),
+        start_line: sl,
+        start_column: sc,
+        end_line: el,
+        end_column: ec,
+        start_offset: so,
+        end_offset: eo,
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -79,9 +95,11 @@ struct BackendPayload {
     #[serde(default)]
     diagnostics: Vec<BackendDiagnostic>,
     #[serde(default)]
-    definitions: Vec<BackendDefinition>,
+    files: Vec<String>,
     #[serde(default)]
-    hovers: Vec<BackendHover>,
+    definitions: Vec<CompactDefinition>,
+    #[serde(default)]
+    hovers: Vec<CompactHover>,
 }
 
 #[derive(Debug, Clone)]
@@ -1268,22 +1286,32 @@ impl Backend {
         );
 
         // The analysis may cover many modules: keep only what is located in the open file.
-        let hovers: Vec<HoverInfo> = payload
-            .hovers
+        // Whether a file is the open one is decided once per file, not once per hover.
+        let BackendPayload {
+            files,
+            hovers: compact_hovers,
+            definitions: compact_definitions,
+            ..
+        } = payload;
+        let is_open_file: Vec<bool> = files
+            .iter()
+            .map(|f| f.is_empty() || paths_equal(f, &display_path))
+            .collect();
+        let in_open_file = |i: usize| is_open_file.get(i).copied().unwrap_or(true);
+        let hovers: Vec<HoverInfo> = compact_hovers
             .into_iter()
-            .filter(|h| span_in_file(&h.span, &display_path))
+            .filter(|h| in_open_file(h.0))
             .map(|h| HoverInfo {
-                span: h.span,
-                contents: h.contents,
+                span: compact_span(&files, h.0, (h.1, h.2, h.3, h.4, h.5, h.6)),
+                contents: h.7,
             })
             .collect();
-        let definitions: Vec<DefinitionInfo> = payload
-            .definitions
+        let definitions: Vec<DefinitionInfo> = compact_definitions
             .into_iter()
-            .filter(|d| span_in_file(&d.use_span, &display_path))
+            .filter(|d| in_open_file(d.0))
             .map(|d| DefinitionInfo {
-                use_span: d.use_span,
-                def_span: d.def,
+                use_span: compact_span(&files, d.0, (d.1, d.2, d.3, d.4, d.5, d.6)),
+                def_span: compact_span(&files, d.7, (d.8, d.9, d.10, d.11, d.12, d.13)),
             })
             .collect();
 

@@ -39,8 +39,6 @@ struct SemanticChecker {
     HoverInfo[] hovers,
     DefinitionInfo[] definitions,
     StdFunctionRegistry std_function_registry,
-    # Language server only: when set, bodies and hover / definition records that belong to other
-    # files are skipped (see focus-filter.rp). Disabled by default.
     FocusFilter focus
 
     fn new(): SemanticChecker {
@@ -56,7 +54,6 @@ struct SemanticChecker {
         };
     }
 
-    # Restricts the analysis to what is located in `path` (see FocusFilter).
     fn set_focus(self, str path): void {
         self.focus = FocusFilter.new(path);
     }
@@ -79,19 +76,14 @@ struct SemanticChecker {
         self.errors.push(err);
     }
 
-    fn read_last(self, Span span): ResultType {
+    fn read_last(self): ResultType {
         match (self.last_result) {
             OptionType::Some(t) {
                 self.last_result = OptionType::None;
                 return ResultType::Ok(t);
             },
             OptionType::None {
-                let err = SemanticCheckerError.at(
-                    ErrorSeverity::HIGH,
-                    "Expected a type, but none was produced.",
-                    span
-                );
-                return ResultType::Err(err);
+                return ResultType::Ok(Type::Unknown);
             }
         }
     }
@@ -113,13 +105,28 @@ struct SemanticChecker {
         if (!self.in_focus(identifier.span)) {
             return;
         }
-        let contents =
-            "```raptor\n"
-                + SemanticChecker.type_prefix(data_type)
-                + data_type.to_string()
-                + " "
-                + identifier.value
-                + "\n```";
+
+        let contents = "";
+        if (data_type matches Type::Unknown) {
+            contents =
+                "```raptor\n"
+                    + identifier.value
+                    + "\n```\n\n"
+                    + "**Could not infer the type of `"
+                    + identifier.value
+                    + "`.**\n\n"
+                    + "This usually means an earlier error in the same expression "
+                    + "(an undefined name, a call with wrong arguments or an unresolved type). "
+                    + "Fix the reported diagnostics and the type will show up here.";
+        } else {
+            contents =
+                "```raptor\n"
+                    + SemanticChecker.type_prefix(data_type)
+                    + data_type.to_string()
+                    + " "
+                    + identifier.value
+                    + "\n```";
+        }
         self.hovers.push(HoverInfo { span: identifier.span, contents });
     }
 
@@ -271,10 +278,6 @@ struct SemanticChecker {
         }
     }
 
-    # Hover + go-to-definition on the *whole* parameter (type and name), pointing at the declared
-    # type. A call site records exactly this (check_arguments resolves the parameter type with the
-    # parameter's span), but only for functions that happen to be called from a checked body.
-    # Doing it where the parameter is declared makes it independent of the callers.
     fn declared_type_info(self, &Program program, Type ty, Span span): void {
         if (!self.in_focus(span)) {
             return;
@@ -744,6 +747,7 @@ struct SemanticChecker {
 
         for (let i = 0; i < program.functions.size(); i += 1) {
             let function = program.functions[i];
+
             # Language server: a function that lives in another file is not shown anywhere.
             if (!self.in_focus(function.value.identifier.span)) {
                 continue;
@@ -765,11 +769,7 @@ struct SemanticChecker {
 
             for (let p = 0; p < function.value.parameters.size(); p += 1) {
                 let param = function.value.parameters[p];
-                self.declared_type_info(
-                    &program,
-                    param.value.parameter_type.value,
-                    param.span
-                );
+                self.declared_type_info(&program, param.value.parameter_type.value, param.span);
                 if (
                     self.resolve_type(
                         &program,
@@ -871,6 +871,7 @@ struct SemanticChecker {
     ): void {
         for (let i = 0; i < methods.size(); i += 1) {
             let method = methods[i];
+
             # Methods of a type may be spread over files (`extend` blocks): decide per method.
             if (!self.in_focus(method.value.identifier.span)) {
                 continue;
@@ -922,11 +923,7 @@ struct SemanticChecker {
 
             for (let p = 0; p < method.value.parameters.size(); p += 1) {
                 let param = method.value.parameters[p];
-                self.declared_type_info(
-                    &program,
-                    param.value.parameter_type.value,
-                    param.span
-                );
+                self.declared_type_info(&program, param.value.parameter_type.value, param.span);
 
                 match (
                     self.resolve_type(
@@ -1044,7 +1041,7 @@ struct SemanticChecker {
 
     fn check_declaration(self, &Program program, DeclarationStatement decl, Span span): void {
         self.visit_expression(&program, decl.value);
-        match (self.read_last(decl.value.span)) {
+        match (self.read_last()) {
             ResultType::Err(e) {
                 self.push_error(e);
             },
@@ -1120,7 +1117,7 @@ struct SemanticChecker {
                         Accessor::MethodCall {},
                         Accessor::Index(index_expr) {
                             self.visit_expression(&program, index_expr);
-                            match (self.read_last(index_expr.span)) {
+                            match (self.read_last()) {
                                 ResultType::Err(e) {
                                     self.push_error(e);
                                     return;
@@ -1213,7 +1210,7 @@ struct SemanticChecker {
                 }
 
                 self.visit_expression(&program, assign.value);
-                match (self.read_last(assign.value.span)) {
+                match (self.read_last()) {
                     ResultType::Err(e) {
                         self.push_error(e);
                     },
@@ -1247,7 +1244,7 @@ struct SemanticChecker {
 
     fn check_if(self, &Program program, ConditionalStatement cond): void {
         self.visit_expression(&program, cond.condition);
-        match (self.read_last(cond.condition.span)) {
+        match (self.read_last()) {
             ResultType::Err(e) {
                 self.push_error(e);
             },
@@ -1271,7 +1268,7 @@ struct SemanticChecker {
 
     fn check_while(self, &Program program, WhileLoopStatement w): void {
         self.visit_expression(&program, w.condition);
-        match (self.read_last(w.condition.span)) {
+        match (self.read_last()) {
             ResultType::Err(e) {
                 self.push_error(e);
             },
@@ -1300,7 +1297,7 @@ struct SemanticChecker {
             self.visit_statement(&program, st);
         }
         self.visit_expression(&program, f.condition);
-        match (self.read_last(f.condition.span)) {
+        match (self.read_last()) {
             ResultType::Err(e) {
                 self.push_error(e);
             },
@@ -1359,7 +1356,7 @@ struct SemanticChecker {
             },
             OptionExpressionNode::Some(expr) {
                 self.visit_expression(&program, expr);
-                match (self.read_last(expr.span)) {
+                match (self.read_last()) {
                     ResultType::Err(e) {
                         self.push_error(e);
                     },
@@ -1384,7 +1381,7 @@ struct SemanticChecker {
     fn check_switch(self, &Program program, SwitchStatement sw): void {
         for (let i = 0; i < sw.expressions.size(); i += 1) {
             self.visit_expression(&program, sw.expressions[i].value.expression);
-            match (self.read_last(sw.expressions[i].value.expression.span)) {
+            match (self.read_last()) {
                 ResultType::Err(e) {
                     self.push_error(e);
                 },
@@ -1413,7 +1410,7 @@ struct SemanticChecker {
         self.stack.enter_breakable();
         for (let i = 0; i < sw.cases.size(); i += 1) {
             self.visit_expression(&program, sw.cases[i].value.condition);
-            match (self.read_last(sw.cases[i].value.condition.span)) {
+            match (self.read_last()) {
                 ResultType::Err(e) {
                     self.push_error(e);
                 },
@@ -1436,7 +1433,7 @@ struct SemanticChecker {
 
     fn check_match(self, &Program program, MatchStatement m): void {
         self.visit_expression(&program, m.expression);
-        match (self.read_last(m.expression.span)) {
+        match (self.read_last()) {
             ResultType::Err(e) {
                 self.push_error(e);
             },
@@ -1682,7 +1679,7 @@ struct SemanticChecker {
             },
             Expression::BooleanNegation(inner) {
                 self.visit_expression(&program, inner);
-                match (self.read_last(inner.span)) {
+                match (self.read_last()) {
                     ResultType::Err(e) {
                         self.push_error(e);
                     },
@@ -1700,7 +1697,7 @@ struct SemanticChecker {
             },
             Expression::ArithmeticNegation(inner) {
                 self.visit_expression(&program, inner);
-                match (self.read_last(inner.span)) {
+                match (self.read_last()) {
                     ResultType::Err(e) {
                         self.push_error(e);
                     },
@@ -1718,7 +1715,7 @@ struct SemanticChecker {
             },
             Expression::Casting(c) {
                 self.visit_expression(&program, c.value);
-                match (self.read_last(c.value.span)) {
+                match (self.read_last()) {
                     ResultType::Err(e) {
                         self.push_error(e);
                     },
@@ -2002,7 +1999,7 @@ struct SemanticChecker {
         }
 
         self.visit_expression(&program, mc.instance);
-        let result_type = self.read_last(span);
+        let result_type = self.read_last();
         if (result_type matches ResultType::Err(err)) {
             self.push_error(err);
         } else if (result_type matches ResultType::Ok(type)) {
@@ -2239,14 +2236,14 @@ struct SemanticChecker {
 
     fn binary(self, &Program program, BinaryExpression bin, str kind, Span span): void {
         self.visit_expression(&program, bin.left);
-        match (self.read_last(bin.left.span)) {
+        match (self.read_last()) {
             ResultType::Err(e) {
                 self.push_error(e);
                 return;
             },
             ResultType::Ok(left) {
                 self.visit_expression(&program, bin.right);
-                match (self.read_last(bin.right.span)) {
+                match (self.read_last()) {
                     ResultType::Err(e) {
                         self.push_error(e);
                         return;
@@ -2289,7 +2286,7 @@ struct SemanticChecker {
 
     fn check_field_access(self, &Program program, FieldAccessExpression fa, Span span): void {
         self.visit_expression(&program, fa.instance);
-        match (self.read_last(fa.instance.span)) {
+        match (self.read_last()) {
             ResultType::Err(e) {
                 self.push_error(e);
             },
@@ -2361,13 +2358,13 @@ struct SemanticChecker {
 
     fn check_index(self, &Program program, IndexExpression idx, Span span): void {
         self.visit_expression(&program, idx.collection);
-        match (self.read_last(idx.collection.span)) {
+        match (self.read_last()) {
             ResultType::Err(e) {
                 self.push_error(e);
             },
             ResultType::Ok(col_ty) {
                 self.visit_expression(&program, idx.index);
-                match (self.read_last(idx.index.span)) {
+                match (self.read_last()) {
                     ResultType::Err(e) {
                         self.push_error(e);
                     },
@@ -2410,14 +2407,14 @@ struct SemanticChecker {
             return;
         }
         self.visit_expression(&program, elements[0]);
-        match (self.read_last(elements[0].span)) {
+        match (self.read_last()) {
             ResultType::Err(e) {
                 self.push_error(e);
             },
             ResultType::Ok(elem_ty) {
                 for (let i = 1; i < elements.size(); i += 1) {
                     self.visit_expression(&program, elements[i]);
-                    match (self.read_last(elements[i].span)) {
+                    match (self.read_last()) {
                         ResultType::Err(e) {
                             self.push_error(e);
                         },
@@ -2500,7 +2497,7 @@ struct SemanticChecker {
                         );
                     } else {
                         self.visit_expression(&program, field.value.value);
-                        match (self.read_last(field.value.value.span)) {
+                        match (self.read_last()) {
                             ResultType::Err(e) {
                                 self.push_error(e);
                             },
@@ -2647,7 +2644,7 @@ struct SemanticChecker {
                             },
                             OptionExpressionNode::Some(expr) {
                                 self.visit_expression(&program, expr);
-                                match (self.read_last(expr.span)) {
+                                match (self.read_last()) {
                                     ResultType::Err(e) {
                                         self.push_error(e);
                                     },
@@ -2684,7 +2681,7 @@ struct SemanticChecker {
                     OptionTypeNode::None {
                         if (el.variant_value matches OptionExpressionNode::Some(expr)) {
                             self.visit_expression(&program, expr);
-                            match (self.read_last(expr.span)) {
+                            match (self.read_last()) {
                                 ResultType::Err(e) {
                                     self.push_error(e);
                                 },
@@ -2779,7 +2776,7 @@ struct SemanticChecker {
             }
             for (let i = 0; i < call.arguments.size(); i += 1) {
                 self.visit_expression(&program, call.arguments[i].value.value);
-                if (self.read_last(call.arguments[i].value.value.span) matches ResultType::Err(e)) {
+                if (self.read_last() matches ResultType::Err(e)) {
                     self.push_error(e);
                 }
             }
@@ -2802,7 +2799,7 @@ struct SemanticChecker {
 
             for (let i = 0; i < call.arguments.size(); i += 1) {
                 self.visit_expression(&program, call.arguments[i].value.value);
-                match (self.read_last(call.arguments[i].value.value.span)) {
+                match (self.read_last()) {
                     ResultType::Err(e) {
                         self.push_error(e);
                     },
@@ -2850,7 +2847,7 @@ struct SemanticChecker {
         # Truly unknown
         for (let i = 0; i < call.arguments.size(); i += 1) {
             self.visit_expression(&program, call.arguments[i].value.value);
-            if (self.read_last(call.arguments[i].value.value.span) matches ResultType::Err(e)) {
+            if (self.read_last() matches ResultType::Err(e)) {
                 self.push_error(e);
             }
         }
@@ -2891,7 +2888,7 @@ struct SemanticChecker {
         for (let i = 0; i < n; i += 1) {
             self.visit_expression(&program, arguments[i].value.value);
 
-            match (self.read_last(arguments[i].value.value.span)) {
+            match (self.read_last()) {
                 ResultType::Err(e) {
                     self.push_error(e);
                 },
@@ -2944,3 +2941,11 @@ struct SemanticChecker {
         }
     }
 };
+
+# Language server only: when set, bodies and hover / definition records that belong to other
+# files are skipped (see focus-filter.rp). Disabled by default.
+# Restricts the analysis to what is located in `path` (see FocusFilter).
+# Hover + go-to-definition on the *whole* parameter (type and name), pointing at the declared
+# type. A call site records exactly this (check_arguments resolves the parameter type with the
+# parameter's span), but only for functions that happen to be called from a checked body.
+# Doing it where the parameter is declared makes it independent of the callers.

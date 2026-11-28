@@ -29,8 +29,6 @@ struct Parser derives Debug {
         return ResultParser::Ok(Parser { lexer: primed, skip_bodies: false });
     }
 
-    # Skeleton mode: function / method bodies are skipped character-wise (no tokens, no AST) and
-    # replaced by an empty block. Used by the LSP backend for files other than the edited one.
     fn set_skip_bodies(self, bool value): void {
         self.skip_bodies = value;
     }
@@ -132,3 +130,6 @@ enum ResultParser derives Debug {
     Ok(Parser),
     Err(ParserError)
 };
+
+# Skeleton mode: function / method bodies are skipped character-wise (no tokens, no AST) and
+# replaced by an empty block. Used by the LSP backend for files other than the edited one.

@@ -82,8 +82,6 @@ enum TokenCategory derives Debug {
     Interface,
     Implements
 
-    # Numeric tag of the variant. Comparing categories through `debug()` builds a string for
-    # each side on every call, and the parser does that for nearly every token.
     fn tag(self): i64 {
         match (self) {
             TokenCategory::Greater {
@@ -586,3 +584,6 @@ struct Token derives Debug {
     TokenValue value,
     Span span
 };
+
+# Numeric tag of the variant. Comparing categories through `debug()` builds a string for
+# each side on every call, and the parser does that for nearly every token.

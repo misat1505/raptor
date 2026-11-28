@@ -81,9 +81,6 @@ struct Lexer derives Debug {
         return LexerError.at(ErrorSeverity::HIGH, message, span);
     }
 
-    # Precondition: the current token is `{` (so the reader sits right after it). Moves the reader
-    # to the matching `}` without producing tokens (strings, chars and `#` comments are honoured),
-    # then generates that `}` as the current token. Stops at ETX when the braces are unbalanced.
     fn skip_braced(self): ResultOptionToken {
         let depth = 1;
         let etx = (3 as u8) as char;
@@ -95,35 +92,31 @@ struct Lexer derives Debug {
                 while (c != '\n' && c != etx) {
                     c = self.src.next();
                 }
-            } else {
-                if (c == '"' || c == apostrophe) {
-                    let quote = c;
-                    c = self.src.next();
-                    while (c != quote && c != etx) {
-                        if (c == backslash) {
-                            c = self.src.next();
-                            if (c == etx) {
-                                break;
-                            }
-                        }
+            } else if (c == '\"' || c == apostrophe) {
+                let quote = c;
+                c = self.src.next();
+                while (c != quote && c != etx) {
+                    if (c == backslash) {
                         c = self.src.next();
-                    }
-                    if (c != etx) {
-                        c = self.src.next();
-                    }
-                } else {
-                    if (c == '{') {
-                        depth += 1;
-                    } else {
-                        if (c == '}') {
-                            depth -= 1;
-                            if (depth == 0) {
-                                break;
-                            }
+                        if (c == etx) {
+                            break;
                         }
                     }
                     c = self.src.next();
                 }
+                if (c != etx) {
+                    c = self.src.next();
+                }
+            } else {
+                if (c == '{') {
+                    depth += 1;
+                } else if (c == '}') {
+                    depth -= 1;
+                    if (depth == 0) {
+                        break;
+                    }
+                }
+                c = self.src.next();
             }
         }
         return self.generate_token();
@@ -865,9 +858,6 @@ struct Lexer derives Debug {
         }
     }
 
-    # Keyword lookup. Every identifier of the program goes through here, and a plain chain of
-    # string comparisons costs one strcmp per keyword for every non-keyword. Length and first
-    # letter rule out nearly all of them. Keep in sync with TokenCategory.
     fn keyword_category(str value): OptionTokenCategory {
         let length = value.size();
         if (length < 2 || length > 10) {
@@ -1039,3 +1029,10 @@ struct Lexer derives Debug {
         return OptionTokenCategory::None;
     }
 };
+
+# Precondition: the current token is `{` (so the reader sits right after it). Moves the reader
+# to the matching `}` without producing tokens (strings, chars and `#` comments are honoured),
+# then generates that `}` as the current token. Stops at ETX when the braces are unbalanced.
+# Keyword lookup. Every identifier of the program goes through here, and a plain chain of
+# string comparisons costs one strcmp per keyword for every non-keyword. Length and first
+# letter rule out nearly all of them. Keep in sync with TokenCategory.

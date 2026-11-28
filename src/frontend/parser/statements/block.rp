@@ -87,8 +87,7 @@ extend Parser {
             span: Span.new(&open_brace_token.span.start, &closing_brace_token.span.end)
         }));
     }
-    # Body of a function or method. In skeleton mode (see `set_skip_bodies`) the braces are
-    # matched on characters and the body becomes an empty block; otherwise a regular block.
+
     fn parse_function_body(self): ResultOptionBlockNode {
         if (!self.skip_bodies) {
             return self.parse_statement_block();
@@ -117,3 +116,6 @@ extend Parser {
         }
     }
 };
+
+# Body of a function or method. In skeleton mode (see `set_skip_bodies`) the braces are
+# matched on characters and the body becomes an empty block; otherwise a regular block.

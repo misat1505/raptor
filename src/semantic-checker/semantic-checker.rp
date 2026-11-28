@@ -31,6 +31,11 @@ enum OptionEnumDeclaration {
     None
 };
 
+enum CallType {
+    Method,
+    Function
+};
+
 struct SemanticChecker {
     StaticCheckerStack stack,
     OptionType last_result,
@@ -1752,7 +1757,8 @@ struct SemanticChecker {
                 mc.arguments,
                 method.parameters,
                 method.identifier.value,
-                span
+                span,
+                &CallType::Method
             );
 
             mc.target = MethodCallTarget::Instance(type_name);
@@ -1812,7 +1818,8 @@ struct SemanticChecker {
                                 mc.arguments,
                                 method.parameters,
                                 method.identifier.value,
-                                span
+                                span,
+                                &CallType::Method
                             );
 
                             mc.target = MethodCallTarget::Type(instance_name);
@@ -1878,7 +1885,8 @@ struct SemanticChecker {
                                 mc.arguments,
                                 method.parameters,
                                 method.identifier.value,
-                                span
+                                span,
+                                &CallType::Method
                             );
 
                             mc.target = MethodCallTarget::Type(instance_name);
@@ -1955,7 +1963,8 @@ struct SemanticChecker {
                                 mc.arguments,
                                 method.parameters,
                                 method.identifier.value,
-                                span
+                                span,
+                                &CallType::Method
                             );
 
                             mc.target = MethodCallTarget::Instance(instance_name);
@@ -2026,7 +2035,8 @@ struct SemanticChecker {
                                 mc.arguments,
                                 method.parameters,
                                 method.identifier.value,
-                                span
+                                span,
+                                &CallType::Method
                             );
 
                             if (
@@ -2596,7 +2606,14 @@ struct SemanticChecker {
                     );
                 }
             }
-            self.check_arguments(&program, call.arguments, fd.parameters, name, span);
+            self.check_arguments(
+                &program,
+                call.arguments,
+                fd.parameters,
+                name,
+                span,
+                &CallType::Function
+            );
             match (self.resolve_type(&program, fd.return_type.value, fd.return_type.span)) {
                 ResultType::Err(e) {
                     self.push_error(e);
@@ -2704,13 +2721,22 @@ struct SemanticChecker {
         ArgumentNode[] arguments,
         ParameterNode[] parameters,
         str name,
-        Span span
+        Span span,
+        &CallType ct
     ): void {
         if (arguments.size() != parameters.size()) {
+            let call_type_text = "";
+            if (ct matches CallType::Function) {
+                call_type_text = "Function";
+            } else {
+                call_type_text = "Method";
+            }
+
             self.push_error(
                 SemanticCheckerError.at(
                     ErrorSeverity::HIGH,
-                    "Function '"
+                    call_type_text
+                        + " '"
                         + name
                         + "' expects "
                         + parameters.size() as str

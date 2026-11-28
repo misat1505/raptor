@@ -76,14 +76,14 @@ struct SemanticChecker {
         self.errors.push(err);
     }
 
-    fn read_last(self): ResultType {
+    fn read_last(self): Type {
         match (self.last_result) {
             OptionType::Some(t) {
                 self.last_result = OptionType::None;
-                return ResultType::Ok(t);
+                return t;
             },
             OptionType::None {
-                return ResultType::Ok(Type::Unknown);
+                return Type::Unknown;
             }
         }
     }
@@ -1041,59 +1041,53 @@ struct SemanticChecker {
 
     fn check_declaration(self, &Program program, DeclarationStatement decl, Span span): void {
         self.visit_expression(&program, decl.value);
-        match (self.read_last()) {
-            ResultType::Err(e) {
-                self.push_error(e);
-            },
-            ResultType::Ok(value_ty) {
-                let final_ty = value_ty;
-                if (decl.var_type matches OptionTypeNode::Some(tn)) {
-                    match (self.resolve_type(&program, tn.value, tn.span)) {
-                        ResultType::Err(e) {
-                            self.push_error(e);
-                        },
-                        ResultType::Ok(ann) {
-                            if (!ann.compatible(value_ty)) {
-                                self.push_error(
-                                    SemanticCheckerError.expected_found(
-                                        ErrorSeverity::HIGH,
-                                        "Type annotation does not match initializer.",
-                                        ann.to_string(),
-                                        value_ty.to_string(),
-                                        span
-                                    )
-                                );
-                            }
-                            final_ty = ann;
-                        }
-                    }
-                } else if (value_ty matches Type::Vector(inner)) {
-                    if (inner matches Type::Void) {
+        let value_ty = self.read_last();
+        let final_ty = value_ty;
+        if (decl.var_type matches OptionTypeNode::Some(tn)) {
+            match (self.resolve_type(&program, tn.value, tn.span)) {
+                ResultType::Err(e) {
+                    self.push_error(e);
+                },
+                ResultType::Ok(ann) {
+                    if (!ann.compatible(value_ty)) {
                         self.push_error(
-                            SemanticCheckerError.at(
+                            SemanticCheckerError.expected_found(
                                 ErrorSeverity::HIGH,
-                                "Cannot create variable of type '"
-                                    + value_ty.to_string()
-                                    + "'. Add a type specifier e.g. let "
-                                    + decl.identifier.value
-                                    + ": i64[] = <expr>",
+                                "Type annotation does not match initializer.",
+                                ann.to_string(),
+                                value_ty.to_string(),
                                 span
                             )
                         );
                     }
-                }
-                if (
-                    self.stack.declare_variable(
-                        decl.identifier.value,
-                        final_ty,
-                        decl.identifier.span
-                    ) matches ResultSem::Err(e)
-                ) {
-                    self.push_error(e);
-                } else {
-                    self.identifier_hover(final_ty, decl.identifier);
+                    final_ty = ann;
                 }
             }
+        } else if (value_ty matches Type::Vector(inner)) {
+            if (inner matches Type::Void) {
+                self.push_error(
+                    SemanticCheckerError.at(
+                        ErrorSeverity::HIGH,
+                        "Cannot create variable of type '"
+                            + value_ty.to_string()
+                            + "'. Add a type specifier e.g. let "
+                            + decl.identifier.value
+                            + ": i64[] = <expr>",
+                        span
+                    )
+                );
+            }
+        }
+        if (
+            self.stack.declare_variable(
+                decl.identifier.value,
+                final_ty,
+                decl.identifier.span
+            ) matches ResultSem::Err(e)
+        ) {
+            self.push_error(e);
+        } else {
+            self.identifier_hover(final_ty, decl.identifier);
         }
     }
 
@@ -1117,24 +1111,18 @@ struct SemanticChecker {
                         Accessor::MethodCall {},
                         Accessor::Index(index_expr) {
                             self.visit_expression(&program, index_expr);
-                            match (self.read_last()) {
-                                ResultType::Err(e) {
-                                    self.push_error(e);
-                                    return;
-                                },
-                                ResultType::Ok(idx_t) {
-                                    if (idx_t not matches Type::I64) {
-                                        self.push_error(
-                                            SemanticCheckerError.at(
-                                                ErrorSeverity::HIGH,
-                                                "Array index must be of type `i64`.",
-                                                index_expr.span
-                                            )
-                                        );
-                                        return;
-                                    }
-                                }
+                            let idx_t = self.read_last();
+                            if (idx_t not matches Type::I64) {
+                                self.push_error(
+                                    SemanticCheckerError.at(
+                                        ErrorSeverity::HIGH,
+                                        "Array index must be of type `i64`.",
+                                        index_expr.span
+                                    )
+                                );
+                                return;
                             }
+
                             match (current) {
                                 Type::Vector(inner) {
                                     current = inner;
@@ -1210,33 +1198,27 @@ struct SemanticChecker {
                 }
 
                 self.visit_expression(&program, assign.value);
-                match (self.read_last()) {
-                    ResultType::Err(e) {
+                let value_ty = self.read_last();
+                if (assign.accessors.size() == 0) {
+                    if (
+                        self.stack.assign_variable(
+                            assign.identifier.value,
+                            value_ty,
+                            span
+                        ) matches ResultSem::Err(e)
+                    ) {
                         self.push_error(e);
-                    },
-                    ResultType::Ok(value_ty) {
-                        if (assign.accessors.size() == 0) {
-                            if (
-                                self.stack.assign_variable(
-                                    assign.identifier.value,
-                                    value_ty,
-                                    span
-                                ) matches ResultSem::Err(e)
-                            ) {
-                                self.push_error(e);
-                            }
-                        } else if (!current.compatible(value_ty)) {
-                            self.push_error(
-                                SemanticCheckerError.expected_found(
-                                    ErrorSeverity::HIGH,
-                                    "Cannot assign incompatible type through accessors.",
-                                    current.to_string(),
-                                    value_ty.to_string(),
-                                    span
-                                )
-                            );
-                        }
                     }
+                } else if (!current.compatible(value_ty)) {
+                    self.push_error(
+                        SemanticCheckerError.expected_found(
+                            ErrorSeverity::HIGH,
+                            "Cannot assign incompatible type through accessors.",
+                            current.to_string(),
+                            value_ty.to_string(),
+                            span
+                        )
+                    );
                 }
             }
         }
@@ -1244,22 +1226,17 @@ struct SemanticChecker {
 
     fn check_if(self, &Program program, ConditionalStatement cond): void {
         self.visit_expression(&program, cond.condition);
-        match (self.read_last()) {
-            ResultType::Err(e) {
-                self.push_error(e);
-            },
-            ResultType::Ok(t) {
-                if (t not matches Type::Bool) {
-                    self.push_error(
-                        SemanticCheckerError.at(
-                            ErrorSeverity::HIGH,
-                            "If condition must be bool, got '" + t.to_string() + "'.",
-                            cond.condition.span
-                        )
-                    );
-                }
-            }
+        let t = self.read_last();
+        if (t not matches Type::Bool) {
+            self.push_error(
+                SemanticCheckerError.at(
+                    ErrorSeverity::HIGH,
+                    "If condition must be bool, got '" + t.to_string() + "'.",
+                    cond.condition.span
+                )
+            );
         }
+
         self.visit_block(&program, cond.if_block);
         if (cond.else_block matches OptionBlockNode::Some(b)) {
             self.visit_block(&program, b);
@@ -1268,22 +1245,17 @@ struct SemanticChecker {
 
     fn check_while(self, &Program program, WhileLoopStatement w): void {
         self.visit_expression(&program, w.condition);
-        match (self.read_last()) {
-            ResultType::Err(e) {
-                self.push_error(e);
-            },
-            ResultType::Ok(t) {
-                if (t not matches Type::Bool) {
-                    self.push_error(
-                        SemanticCheckerError.at(
-                            ErrorSeverity::HIGH,
-                            "While condition must be bool, got '" + t.to_string() + "'.",
-                            w.condition.span
-                        )
-                    );
-                }
-            }
+        let t = self.read_last();
+        if (t not matches Type::Bool) {
+            self.push_error(
+                SemanticCheckerError.at(
+                    ErrorSeverity::HIGH,
+                    "While condition must be bool, got '" + t.to_string() + "'.",
+                    w.condition.span
+                )
+            );
         }
+
         self.stack.enter_breakable();
         self.stack.enter_continuable();
         self.visit_block(&program, w.block);
@@ -1297,22 +1269,17 @@ struct SemanticChecker {
             self.visit_statement(&program, st);
         }
         self.visit_expression(&program, f.condition);
-        match (self.read_last()) {
-            ResultType::Err(e) {
-                self.push_error(e);
-            },
-            ResultType::Ok(t) {
-                if (t not matches Type::Bool) {
-                    self.push_error(
-                        SemanticCheckerError.at(
-                            ErrorSeverity::HIGH,
-                            "For condition must be bool, got '" + t.to_string() + "'.",
-                            f.condition.span
-                        )
-                    );
-                }
-            }
+        let t = self.read_last();
+        if (t not matches Type::Bool) {
+            self.push_error(
+                SemanticCheckerError.at(
+                    ErrorSeverity::HIGH,
+                    "For condition must be bool, got '" + t.to_string() + "'.",
+                    f.condition.span
+                )
+            );
         }
+
         if (f.assignment matches OptionStatementNode::Some(st)) {
             self.visit_statement(&program, st);
         }
@@ -1356,23 +1323,17 @@ struct SemanticChecker {
             },
             OptionExpressionNode::Some(expr) {
                 self.visit_expression(&program, expr);
-                match (self.read_last()) {
-                    ResultType::Err(e) {
-                        self.push_error(e);
-                    },
-                    ResultType::Ok(actual) {
-                        if (!expected.compatible(actual)) {
-                            self.push_error(
-                                SemanticCheckerError.expected_found(
-                                    ErrorSeverity::HIGH,
-                                    "Return type mismatch.",
-                                    expected.to_string(),
-                                    actual.to_string(),
-                                    span
-                                )
-                            );
-                        }
-                    }
+                let actual = self.read_last();
+                if (!expected.compatible(actual)) {
+                    self.push_error(
+                        SemanticCheckerError.expected_found(
+                            ErrorSeverity::HIGH,
+                            "Return type mismatch.",
+                            expected.to_string(),
+                            actual.to_string(),
+                            span
+                        )
+                    );
                 }
             }
         }
@@ -1381,51 +1342,41 @@ struct SemanticChecker {
     fn check_switch(self, &Program program, SwitchStatement sw): void {
         for (let i = 0; i < sw.expressions.size(); i += 1) {
             self.visit_expression(&program, sw.expressions[i].value.expression);
-            match (self.read_last()) {
-                ResultType::Err(e) {
-                    self.push_error(e);
-                },
-                ResultType::Ok(alias_type) {
-                    # `switch (expr: name)` declares `name` for the cases.
-                    if (sw.expressions[i].value.alias matches OptionIdentifierNode::Some(alias)) {
-                        if (
-                            self.stack.declare_variable(
-                                alias.value,
-                                alias_type,
-                                alias.span
-                            ) matches ResultSem::Err(err)
-                        ) {
-                            self.push_error(
-                                SemanticCheckerError.at(
-                                    ErrorSeverity::HIGH,
-                                    err.message,
-                                    sw.expressions[i].span
-                                )
-                            );
-                        }
-                    }
+            let alias_type = self.read_last();
+
+            # `switch (expr: name)` declares `name` for the cases.
+            if (sw.expressions[i].value.alias matches OptionIdentifierNode::Some(alias)) {
+                if (
+                    self.stack.declare_variable(
+                        alias.value,
+                        alias_type,
+                        alias.span
+                    ) matches ResultSem::Err(err)
+                ) {
+                    self.push_error(
+                        SemanticCheckerError.at(
+                            ErrorSeverity::HIGH,
+                            err.message,
+                            sw.expressions[i].span
+                        )
+                    );
                 }
             }
         }
         self.stack.enter_breakable();
         for (let i = 0; i < sw.cases.size(); i += 1) {
             self.visit_expression(&program, sw.cases[i].value.condition);
-            match (self.read_last()) {
-                ResultType::Err(e) {
-                    self.push_error(e);
-                },
-                ResultType::Ok(t) {
-                    if (t not matches Type::Bool) {
-                        self.push_error(
-                            SemanticCheckerError.at(
-                                ErrorSeverity::HIGH,
-                                "Switch case condition must be bool.",
-                                sw.cases[i].value.condition.span
-                            )
-                        );
-                    }
-                }
+            let t = self.read_last();
+            if (t not matches Type::Bool) {
+                self.push_error(
+                    SemanticCheckerError.at(
+                        ErrorSeverity::HIGH,
+                        "Switch case condition must be bool.",
+                        sw.cases[i].value.condition.span
+                    )
+                );
             }
+
             self.visit_block(&program, sw.cases[i].value.block);
         }
         self.stack.leave_breakable();
@@ -1433,198 +1384,184 @@ struct SemanticChecker {
 
     fn check_match(self, &Program program, MatchStatement m): void {
         self.visit_expression(&program, m.expression);
-        match (self.read_last()) {
-            ResultType::Err(e) {
-                self.push_error(e);
-            },
-            ResultType::Ok(scrutinee) {
-                if (scrutinee matches Type::Unresolved(enum_name)) {
-                    match (SemanticChecker.lookup_enum(&program, enum_name)) {
-                        OptionEnumDeclaration::None {
+        let scrutinee = self.read_last();
+        if (scrutinee matches Type::Unresolved(enum_name)) {
+            match (SemanticChecker.lookup_enum(&program, enum_name)) {
+                OptionEnumDeclaration::None {
+                    self.push_error(
+                        SemanticCheckerError.at(
+                            ErrorSeverity::HIGH,
+                            "Match scrutinee type '" + enum_name + "' is not an enum.",
+                            m.expression.span
+                        )
+                    );
+                },
+                OptionEnumDeclaration::Some(ed) {
+                    for (let i = 0; i < m.match_arms.size(); i += 1) {
+                        let arm = m.match_arms[i];
+                        if (arm.value.enum_name.value != enum_name) {
                             self.push_error(
                                 SemanticCheckerError.at(
                                     ErrorSeverity::HIGH,
-                                    "Match scrutinee type '" + enum_name + "' is not an enum.",
-                                    m.expression.span
+                                    "Match arm enum '"
+                                        + arm.value.enum_name.value
+                                        + "' does not match scrutinee '"
+                                        + enum_name
+                                        + "'.",
+                                    arm.span
                                 )
                             );
-                        },
-                        OptionEnumDeclaration::Some(ed) {
-                            for (let i = 0; i < m.match_arms.size(); i += 1) {
-                                let arm = m.match_arms[i];
-                                if (arm.value.enum_name.value != enum_name) {
-                                    self.push_error(
-                                        SemanticCheckerError.at(
-                                            ErrorSeverity::HIGH,
-                                            "Match arm enum '"
-                                                + arm.value.enum_name.value
-                                                + "' does not match scrutinee '"
-                                                + enum_name
-                                                + "'.",
-                                            arm.span
-                                        )
+                        }
+                        self.stack.push_scope();
+
+                        for (let di = 0; di < program.declared_types.size(); di += 1) {
+                            if (program.declared_types[di].value matches DeclaredType::Enum(ee)) {
+                                if (ee.identifier.value == arm.value.enum_name.value) {
+                                    self.push_definition(
+                                        arm.value.enum_name.span,
+                                        program.declared_types[di].span
                                     );
-                                }
-                                self.stack.push_scope();
-
-                                for (let di = 0; di < program.declared_types.size(); di += 1) {
-                                    if (
-                                        program.declared_types[di].value matches DeclaredType::Enum(ee)
-                                    ) {
-                                        if (ee.identifier.value == arm.value.enum_name.value) {
-                                            self.push_definition(
-                                                arm.value.enum_name.span,
-                                                program.declared_types[di].span
-                                            );
-                                            self.enum_hover(
-                                                arm.value.enum_name.value,
-                                                arm.value.enum_name.span
-                                            );
-                                        }
-                                    }
-                                }
-                                for (let vv = 0; vv < ed.members.size(); vv += 1) {
-                                    if (
-                                        ed.members[vv].value.identifier.value
-                                            == arm.value.variant_name.value
-                                    ) {
-                                        self.push_definition(
-                                            arm.value.variant_name.span,
-                                            ed.members[vv].span
-                                        );
-                                        let payload_txt = "";
-                                        if (
-                                            ed.members[vv].value.member_type matches OptionTypeNode::Some(ptn)
-                                        ) {
-                                            payload_txt = "(" + ptn.value.to_string() + ")";
-                                        }
-                                        let contents =
-                                            "```raptor\nenum "
-                                                + arm.value.enum_name.value
-                                                + "::"
-                                                + arm.value.variant_name.value
-                                                + payload_txt
-                                                + "\n```";
-                                        if (self.in_focus(arm.value.variant_name.span)) {
-                                            self.hovers.push(
-                                                HoverInfo {
-                                                    span: arm.value.variant_name.span,
-                                                    contents
-                                                }
-                                            );
-                                        }
-                                    }
-                                }
-
-                                # bind payload if present
-                                if (
-                                    arm.value.variant_value matches OptionIdentifierNode::Some(bind)
-                                ) {
-                                    let payload_ty = Type::Void;
-                                    let found_variant = false;
-                                    for (let v = 0; v < ed.members.size(); v += 1) {
-                                        if (
-                                            ed.members[v].value.identifier.value
-                                                == arm.value.variant_name.value
-                                        ) {
-                                            found_variant = true;
-                                            match (ed.members[v].value.member_type) {
-                                                OptionTypeNode::Some(tn) {
-                                                    payload_ty = tn.value;
-                                                },
-                                                OptionTypeNode::None {
-                                                    self.push_error(
-                                                        SemanticCheckerError.at(
-                                                            ErrorSeverity::HIGH,
-                                                            "Variant '"
-                                                                + arm.value.variant_name.value
-                                                                + "' has no payload to bind.",
-                                                            arm.span
-                                                        )
-                                                    );
-                                                }
-                                            }
-                                        }
-                                    }
-                                    if (!found_variant) {
-                                        self.push_error(
-                                            SemanticCheckerError.at(
-                                                ErrorSeverity::HIGH,
-                                                "Unknown variant '"
-                                                    + arm.value.variant_name.value
-                                                    + "' on enum '"
-                                                    + enum_name
-                                                    + "'.",
-                                                arm.value.variant_name.span
-                                            )
-                                        );
-                                    } else if (
-                                        self.stack.declare_variable(
-                                            bind.value,
-                                            payload_ty,
-                                            bind.span
-                                        ) matches ResultSem::Err(e)
-                                    ) {
-                                        self.push_error(e);
-                                    }
-                                }
-                                self.visit_block(&program, arm.value.block);
-                                self.unused_warn();
-                                self.stack.pop_scope();
-                            }
-
-                            let has_rest = false;
-                            if (m.rest_arm matches OptionBlockNode::Some) {
-                                has_rest = true;
-                            }
-                            if (!has_rest) {
-                                let missing = "";
-                                let missing_count = 0;
-                                for (let v = 0; v < ed.members.size(); v += 1) {
-                                    let variant_name = ed.members[v].value.identifier.value;
-                                    let covered = false;
-                                    for (let a = 0; a < m.match_arms.size(); a += 1) {
-                                        let arm = m.match_arms[a];
-                                        if (
-                                            arm.value.enum_name.value == enum_name
-                                                && arm.value.variant_name.value == variant_name
-                                        ) {
-                                            covered = true;
-                                        }
-                                    }
-                                    if (!covered) {
-                                        if (missing_count > 0) {
-                                            missing = missing + ", ";
-                                        }
-                                        missing = missing + enum_name + "::" + variant_name;
-                                        missing_count += 1;
-                                    }
-                                }
-                                if (missing_count > 0) {
-                                    self.push_error(
-                                        SemanticCheckerError.at(
-                                            ErrorSeverity::HIGH,
-                                            "Match is non-exhaustive: missing " + missing + ".",
-                                            m.expression.span
-                                        )
+                                    self.enum_hover(
+                                        arm.value.enum_name.value,
+                                        arm.value.enum_name.span
                                     );
                                 }
                             }
                         }
+                        for (let vv = 0; vv < ed.members.size(); vv += 1) {
+                            if (
+                                ed.members[vv].value.identifier.value
+                                    == arm.value.variant_name.value
+                            ) {
+                                self.push_definition(
+                                    arm.value.variant_name.span,
+                                    ed.members[vv].span
+                                );
+                                let payload_txt = "";
+                                if (
+                                    ed.members[vv].value.member_type matches OptionTypeNode::Some(ptn)
+                                ) {
+                                    payload_txt = "(" + ptn.value.to_string() + ")";
+                                }
+                                let contents =
+                                    "```raptor\nenum "
+                                        + arm.value.enum_name.value
+                                        + "::"
+                                        + arm.value.variant_name.value
+                                        + payload_txt
+                                        + "\n```";
+                                if (self.in_focus(arm.value.variant_name.span)) {
+                                    self.hovers.push(
+                                        HoverInfo { span: arm.value.variant_name.span, contents }
+                                    );
+                                }
+                            }
+                        }
+
+                        # bind payload if present
+                        if (arm.value.variant_value matches OptionIdentifierNode::Some(bind)) {
+                            let payload_ty = Type::Void;
+                            let found_variant = false;
+                            for (let v = 0; v < ed.members.size(); v += 1) {
+                                if (
+                                    ed.members[v].value.identifier.value
+                                        == arm.value.variant_name.value
+                                ) {
+                                    found_variant = true;
+                                    match (ed.members[v].value.member_type) {
+                                        OptionTypeNode::Some(tn) {
+                                            payload_ty = tn.value;
+                                        },
+                                        OptionTypeNode::None {
+                                            self.push_error(
+                                                SemanticCheckerError.at(
+                                                    ErrorSeverity::HIGH,
+                                                    "Variant '"
+                                                        + arm.value.variant_name.value
+                                                        + "' has no payload to bind.",
+                                                    arm.span
+                                                )
+                                            );
+                                        }
+                                    }
+                                }
+                            }
+                            if (!found_variant) {
+                                self.push_error(
+                                    SemanticCheckerError.at(
+                                        ErrorSeverity::HIGH,
+                                        "Unknown variant '"
+                                            + arm.value.variant_name.value
+                                            + "' on enum '"
+                                            + enum_name
+                                            + "'.",
+                                        arm.value.variant_name.span
+                                    )
+                                );
+                            } else if (
+                                self.stack.declare_variable(
+                                    bind.value,
+                                    payload_ty,
+                                    bind.span
+                                ) matches ResultSem::Err(e)
+                            ) {
+                                self.push_error(e);
+                            }
+                        }
+                        self.visit_block(&program, arm.value.block);
+                        self.unused_warn();
+                        self.stack.pop_scope();
                     }
-                } else {
-                    self.push_error(
-                        SemanticCheckerError.at(
-                            ErrorSeverity::HIGH,
-                            "Match requires an enum scrutinee, got '"
-                                + scrutinee.to_string()
-                                + "'.",
-                            m.expression.span
-                        )
-                    );
+
+                    let has_rest = false;
+                    if (m.rest_arm matches OptionBlockNode::Some) {
+                        has_rest = true;
+                    }
+                    if (!has_rest) {
+                        let missing = "";
+                        let missing_count = 0;
+                        for (let v = 0; v < ed.members.size(); v += 1) {
+                            let variant_name = ed.members[v].value.identifier.value;
+                            let covered = false;
+                            for (let a = 0; a < m.match_arms.size(); a += 1) {
+                                let arm = m.match_arms[a];
+                                if (
+                                    arm.value.enum_name.value == enum_name
+                                        && arm.value.variant_name.value == variant_name
+                                ) {
+                                    covered = true;
+                                }
+                            }
+                            if (!covered) {
+                                if (missing_count > 0) {
+                                    missing = missing + ", ";
+                                }
+                                missing = missing + enum_name + "::" + variant_name;
+                                missing_count += 1;
+                            }
+                        }
+                        if (missing_count > 0) {
+                            self.push_error(
+                                SemanticCheckerError.at(
+                                    ErrorSeverity::HIGH,
+                                    "Match is non-exhaustive: missing " + missing + ".",
+                                    m.expression.span
+                                )
+                            );
+                        }
+                    }
                 }
             }
+        } else {
+            self.push_error(
+                SemanticCheckerError.at(
+                    ErrorSeverity::HIGH,
+                    "Match requires an enum scrutinee, got '" + scrutinee.to_string() + "'.",
+                    m.expression.span
+                )
+            );
         }
+
         if (m.rest_arm matches OptionBlockNode::Some(b)) {
             self.visit_block(&program, b);
         }
@@ -1679,60 +1616,42 @@ struct SemanticChecker {
             },
             Expression::BooleanNegation(inner) {
                 self.visit_expression(&program, inner);
-                match (self.read_last()) {
+                let t = self.read_last();
+                match (TypeALU.boolean_negation(t, expression.span)) {
                     ResultType::Err(e) {
                         self.push_error(e);
                     },
-                    ResultType::Ok(t) {
-                        match (TypeALU.boolean_negation(t, expression.span)) {
-                            ResultType::Err(e) {
-                                self.push_error(e);
-                            },
-                            ResultType::Ok(r) {
-                                self.set_last(r);
-                            }
-                        }
+                    ResultType::Ok(r) {
+                        self.set_last(r);
                     }
                 }
             },
             Expression::ArithmeticNegation(inner) {
                 self.visit_expression(&program, inner);
-                match (self.read_last()) {
+                let t = self.read_last();
+                match (TypeALU.arithmetic_negation(t, expression.span)) {
                     ResultType::Err(e) {
                         self.push_error(e);
                     },
-                    ResultType::Ok(t) {
-                        match (TypeALU.arithmetic_negation(t, expression.span)) {
-                            ResultType::Err(e) {
-                                self.push_error(e);
-                            },
-                            ResultType::Ok(r) {
-                                self.set_last(r);
-                            }
-                        }
+                    ResultType::Ok(r) {
+                        self.set_last(r);
                     }
                 }
             },
             Expression::Casting(c) {
                 self.visit_expression(&program, c.value);
-                match (self.read_last()) {
+                let from_ty = self.read_last();
+                match (self.resolve_type(&program, c.to_type.value, c.to_type.span)) {
                     ResultType::Err(e) {
                         self.push_error(e);
                     },
-                    ResultType::Ok(from_ty) {
-                        match (self.resolve_type(&program, c.to_type.value, c.to_type.span)) {
+                    ResultType::Ok(to_ty) {
+                        match (TypeALU.cast(from_ty, to_ty, expression.span)) {
                             ResultType::Err(e) {
                                 self.push_error(e);
                             },
-                            ResultType::Ok(to_ty) {
-                                match (TypeALU.cast(from_ty, to_ty, expression.span)) {
-                                    ResultType::Err(e) {
-                                        self.push_error(e);
-                                    },
-                                    ResultType::Ok(r) {
-                                        self.set_last(r);
-                                    }
-                                }
+                            ResultType::Ok(r) {
+                                self.set_last(r);
                             }
                         }
                     }
@@ -1999,187 +1918,181 @@ struct SemanticChecker {
         }
 
         self.visit_expression(&program, mc.instance);
-        let result_type = self.read_last();
-        if (result_type matches ResultType::Err(err)) {
-            self.push_error(err);
-        } else if (result_type matches ResultType::Ok(type)) {
-            if (type matches Type::Unresolved(instance_name)) {
-                for (let i = 0; i < program.declared_types.size(); i += 1) {
-                    match (program.declared_types[i].value) {
-                        DeclaredType::Struct(struct_declaration) {
-                            if (struct_declaration.identifier.value != instance_name) {
+        let type = self.read_last();
+        if (type matches Type::Unresolved(instance_name)) {
+            for (let i = 0; i < program.declared_types.size(); i += 1) {
+                match (program.declared_types[i].value) {
+                    DeclaredType::Struct(struct_declaration) {
+                        if (struct_declaration.identifier.value != instance_name) {
+                            continue;
+                        }
+                        let method_found = false;
+                        for (let j = 0; j < struct_declaration.methods.size(); j += 1) {
+                            let method = struct_declaration.methods[j].value;
+                            let method_definition_span = struct_declaration.methods[j].span;
+                            if (method.identifier.value == mc.field.value) {
+                                method_found = true;
+                            } else {
                                 continue;
                             }
-                            let method_found = false;
-                            for (let j = 0; j < struct_declaration.methods.size(); j += 1) {
-                                let method = struct_declaration.methods[j].value;
-                                let method_definition_span = struct_declaration.methods[j].span;
-                                if (method.identifier.value == mc.field.value) {
-                                    method_found = true;
-                                } else {
-                                    continue;
-                                }
 
-                                if (method.self_identifier matches OptionIdentifierNode::None) {
-                                    self.push_error(
-                                        SemanticCheckerError.at(
-                                            ErrorSeverity::HIGH,
-                                            "Method '"
-                                                + mc.field.value
-                                                + "' on type '"
-                                                + instance_name
-                                                + "' is a static method",
-                                            span
-                                        )
-                                    );
-                                }
-
-                                self.check_arguments(
-                                    &program,
-                                    mc.arguments,
-                                    method.parameters,
-                                    method.identifier.value,
-                                    span
-                                );
-
-                                mc.target = MethodCallTarget::Instance(instance_name);
-
-                                self.method_call_hover(instance_name, &method, mc.field.span);
-                                self.push_definition(mc.field.span, method_definition_span);
-
-                                if (
-                                    self.resolve_type(
-                                        &program,
-                                        method.return_type.value,
-                                        span
-                                    ) matches ResultType::Ok(return_type)
-                                ) {
-                                    self.set_last(return_type);
-                                    return;
-                                }
-                            }
-                            if (!method_found) {
+                            if (method.self_identifier matches OptionIdentifierNode::None) {
                                 self.push_error(
                                     SemanticCheckerError.at(
                                         ErrorSeverity::HIGH,
                                         "Method '"
                                             + mc.field.value
-                                            + "' doesn't exist on type '"
+                                            + "' on type '"
                                             + instance_name
-                                            + "'.",
+                                            + "' is a static method",
                                         span
                                     )
                                 );
                             }
-                        },
-                        DeclaredType::Enum(enum_declaration) {
-                            if (enum_declaration.identifier.value != instance_name) {
+
+                            self.check_arguments(
+                                &program,
+                                mc.arguments,
+                                method.parameters,
+                                method.identifier.value,
+                                span
+                            );
+
+                            mc.target = MethodCallTarget::Instance(instance_name);
+
+                            self.method_call_hover(instance_name, &method, mc.field.span);
+                            self.push_definition(mc.field.span, method_definition_span);
+
+                            if (
+                                self.resolve_type(
+                                    &program,
+                                    method.return_type.value,
+                                    span
+                                ) matches ResultType::Ok(return_type)
+                            ) {
+                                self.set_last(return_type);
+                                return;
+                            }
+                        }
+                        if (!method_found) {
+                            self.push_error(
+                                SemanticCheckerError.at(
+                                    ErrorSeverity::HIGH,
+                                    "Method '"
+                                        + mc.field.value
+                                        + "' doesn't exist on type '"
+                                        + instance_name
+                                        + "'.",
+                                    span
+                                )
+                            );
+                        }
+                    },
+                    DeclaredType::Enum(enum_declaration) {
+                        if (enum_declaration.identifier.value != instance_name) {
+                            continue;
+                        }
+                        let method_found = false;
+                        for (let j = 0; j < enum_declaration.methods.size(); j += 1) {
+                            let method = enum_declaration.methods[j].value;
+                            let method_definition_span = enum_declaration.methods[j].span;
+                            if (method.identifier.value == mc.field.value) {
+                                method_found = true;
+                            } else {
                                 continue;
                             }
-                            let method_found = false;
-                            for (let j = 0; j < enum_declaration.methods.size(); j += 1) {
-                                let method = enum_declaration.methods[j].value;
-                                let method_definition_span = enum_declaration.methods[j].span;
-                                if (method.identifier.value == mc.field.value) {
-                                    method_found = true;
-                                } else {
-                                    continue;
-                                }
 
-                                if (method.self_identifier matches OptionIdentifierNode::None) {
-                                    self.push_error(
-                                        SemanticCheckerError.at(
-                                            ErrorSeverity::HIGH,
-                                            "Method '"
-                                                + mc.field.value
-                                                + "' on type '"
-                                                + instance_name
-                                                + "' is a static method",
-                                            span
-                                        )
-                                    );
-                                }
-
-                                mc.target = MethodCallTarget::Instance(instance_name);
-
-                                self.method_call_hover(instance_name, &method, mc.field.span);
-                                self.push_definition(mc.field.span, method_definition_span);
-
-                                self.check_arguments(
-                                    &program,
-                                    mc.arguments,
-                                    method.parameters,
-                                    method.identifier.value,
-                                    span
-                                );
-
-                                if (
-                                    self.resolve_type(
-                                        &program,
-                                        method.return_type.value,
-                                        span
-                                    ) matches ResultType::Ok(return_type)
-                                ) {
-                                    self.set_last(return_type);
-                                    return;
-                                }
-                            }
-                            if (!method_found) {
+                            if (method.self_identifier matches OptionIdentifierNode::None) {
                                 self.push_error(
                                     SemanticCheckerError.at(
                                         ErrorSeverity::HIGH,
                                         "Method '"
                                             + mc.field.value
-                                            + "' doesn't exist on type '"
+                                            + "' on type '"
                                             + instance_name
-                                            + "'.",
+                                            + "' is a static method",
                                         span
                                     )
                                 );
                             }
+
+                            mc.target = MethodCallTarget::Instance(instance_name);
+
+                            self.method_call_hover(instance_name, &method, mc.field.span);
+                            self.push_definition(mc.field.span, method_definition_span);
+
+                            self.check_arguments(
+                                &program,
+                                mc.arguments,
+                                method.parameters,
+                                method.identifier.value,
+                                span
+                            );
+
+                            if (
+                                self.resolve_type(
+                                    &program,
+                                    method.return_type.value,
+                                    span
+                                ) matches ResultType::Ok(return_type)
+                            ) {
+                                self.set_last(return_type);
+                                return;
+                            }
+                        }
+                        if (!method_found) {
+                            self.push_error(
+                                SemanticCheckerError.at(
+                                    ErrorSeverity::HIGH,
+                                    "Method '"
+                                        + mc.field.value
+                                        + "' doesn't exist on type '"
+                                        + instance_name
+                                        + "'.",
+                                    span
+                                )
+                            );
                         }
                     }
                 }
-            } else {
-                let imc = self.check_for_intrinsic_method_call(&program, &type, &mc);
+            }
+        } else {
+            let imc = self.check_for_intrinsic_method_call(&program, &type, &mc);
 
-                match (imc) {
-                    CheckForIntrinsicMethodCallData::ErrorInCall(message) {
-                        self.push_error(
-                            SemanticCheckerError.at(ErrorSeverity::HIGH, message, span)
-                        );
-                    },
-                    CheckForIntrinsicMethodCallData::NoTypeMatch {
-                        if (self.check_extend_method_call(&program, &type, &mc, &span)) {
-                            return;
-                        }
-                        self.push_error(
-                            SemanticCheckerError.at(
-                                ErrorSeverity::HIGH,
-                                "Cannot call methods on type '" + type.to_string() + "'.",
-                                span
-                            )
-                        );
-                    },
-                    CheckForIntrinsicMethodCallData::NoMethodMatchInType {
-                        if (self.check_extend_method_call(&program, &type, &mc, &span)) {
-                            return;
-                        }
-                        self.push_error(
-                            SemanticCheckerError.at(
-                                ErrorSeverity::HIGH,
-                                "Method '"
-                                    + mc.field.value
-                                    + "' not found on type '"
-                                    + type.to_string()
-                                    + "'.",
-                                span
-                            )
-                        );
-                    },
-                    CheckForIntrinsicMethodCallData::Ok {
-                        mc.target = MethodCallTarget::Instance(type.to_string());
+            match (imc) {
+                CheckForIntrinsicMethodCallData::ErrorInCall(message) {
+                    self.push_error(SemanticCheckerError.at(ErrorSeverity::HIGH, message, span));
+                },
+                CheckForIntrinsicMethodCallData::NoTypeMatch {
+                    if (self.check_extend_method_call(&program, &type, &mc, &span)) {
+                        return;
                     }
+                    self.push_error(
+                        SemanticCheckerError.at(
+                            ErrorSeverity::HIGH,
+                            "Cannot call methods on type '" + type.to_string() + "'.",
+                            span
+                        )
+                    );
+                },
+                CheckForIntrinsicMethodCallData::NoMethodMatchInType {
+                    if (self.check_extend_method_call(&program, &type, &mc, &span)) {
+                        return;
+                    }
+                    self.push_error(
+                        SemanticCheckerError.at(
+                            ErrorSeverity::HIGH,
+                            "Method '"
+                                + mc.field.value
+                                + "' not found on type '"
+                                + type.to_string()
+                                + "'.",
+                            span
+                        )
+                    );
+                },
+                CheckForIntrinsicMethodCallData::Ok {
+                    mc.target = MethodCallTarget::Instance(type.to_string());
                 }
             }
         }
@@ -2236,167 +2149,135 @@ struct SemanticChecker {
 
     fn binary(self, &Program program, BinaryExpression bin, str kind, Span span): void {
         self.visit_expression(&program, bin.left);
-        match (self.read_last()) {
+        let left = self.read_last();
+        self.visit_expression(&program, bin.right);
+        let right = self.read_last();
+        let result = ResultType::Err(SemanticCheckerError.at(
+            ErrorSeverity::HIGH,
+            "internal",
+            span
+        ));
+        if (kind == "add") {
+            result = TypeALU.add(left, right, span);
+        } else if (kind == "sub") {
+            result = TypeALU.subtract(left, right, span);
+        } else if (kind == "mul") {
+            result = TypeALU.multiply(left, right, span);
+        } else if (kind == "div") {
+            result = TypeALU.divide(left, right, span);
+        } else if (kind == "mod") {
+            result = TypeALU.modulo(left, right, span);
+        } else if (kind == "cmp") {
+            result = TypeALU.compare(left, right, span);
+        } else if (kind == "logic") {
+            result = TypeALU.logical(left, right, span);
+        }
+
+        match (result) {
             ResultType::Err(e) {
                 self.push_error(e);
-                return;
             },
-            ResultType::Ok(left) {
-                self.visit_expression(&program, bin.right);
-                match (self.read_last()) {
-                    ResultType::Err(e) {
-                        self.push_error(e);
-                        return;
-                    },
-                    ResultType::Ok(right) {
-                        let result = ResultType::Err(SemanticCheckerError.at(
-                            ErrorSeverity::HIGH,
-                            "internal",
-                            span
-                        ));
-                        if (kind == "add") {
-                            result = TypeALU.add(left, right, span);
-                        } else if (kind == "sub") {
-                            result = TypeALU.subtract(left, right, span);
-                        } else if (kind == "mul") {
-                            result = TypeALU.multiply(left, right, span);
-                        } else if (kind == "div") {
-                            result = TypeALU.divide(left, right, span);
-                        } else if (kind == "mod") {
-                            result = TypeALU.modulo(left, right, span);
-                        } else if (kind == "cmp") {
-                            result = TypeALU.compare(left, right, span);
-                        } else if (kind == "logic") {
-                            result = TypeALU.logical(left, right, span);
-                        }
-
-                        match (result) {
-                            ResultType::Err(e) {
-                                self.push_error(e);
-                            },
-                            ResultType::Ok(t) {
-                                self.set_last(t);
-                            }
-                        }
-                    }
-                }
+            ResultType::Ok(t) {
+                self.set_last(t);
             }
         }
     }
 
     fn check_field_access(self, &Program program, FieldAccessExpression fa, Span span): void {
         self.visit_expression(&program, fa.instance);
-        match (self.read_last()) {
-            ResultType::Err(e) {
-                self.push_error(e);
-            },
-            ResultType::Ok(inst_ty) {
-                if (inst_ty matches Type::Unresolved(struct_name)) {
-                    match (SemanticChecker.lookup_struct(&program, struct_name)) {
-                        OptionStructDeclaration::None {
-                            self.push_error(
-                                SemanticCheckerError.at(
-                                    ErrorSeverity::HIGH,
-                                    "Unknown struct '" + struct_name + "'.",
-                                    span
-                                )
-                            );
-                        },
-                        OptionStructDeclaration::Some(s) {
-                            let found = false;
-                            for (let m = 0; m < s.members.size(); m += 1) {
-                                if (s.members[m].value.identifier.value == fa.field.value) {
-                                    found = true;
-                                    match (
-                                        self.resolve_type(
-                                            &program,
-                                            s.members[m].value.member_type.value,
-                                            fa.field.span
-                                        )
-                                    ) {
-                                        ResultType::Err(e) {
-                                            self.push_error(e);
-                                        },
-                                        ResultType::Ok(ft) {
-                                            self.identifier_hover(ft, fa.field);
-                                            self.push_definition(
-                                                fa.field.span,
-                                                s.members[m].value.identifier.span
-                                            );
-                                            self.set_last(ft);
-                                        }
-                                    }
-                                }
-                            }
-                            if (!found) {
-                                self.push_error(
-                                    SemanticCheckerError.at(
-                                        ErrorSeverity::HIGH,
-                                        "Struct '"
-                                            + struct_name
-                                            + "' has no field '"
-                                            + fa.field.value
-                                            + "'.",
-                                        fa.field.span
-                                    )
-                                );
-                            }
-                        }
-                    }
-                } else {
+        let inst_ty = self.read_last();
+        if (inst_ty matches Type::Unresolved(struct_name)) {
+            match (SemanticChecker.lookup_struct(&program, struct_name)) {
+                OptionStructDeclaration::None {
                     self.push_error(
                         SemanticCheckerError.at(
                             ErrorSeverity::HIGH,
-                            "Cannot access field on type '" + inst_ty.to_string() + "'.",
+                            "Unknown struct '" + struct_name + "'.",
                             span
                         )
                     );
+                },
+                OptionStructDeclaration::Some(s) {
+                    let found = false;
+                    for (let m = 0; m < s.members.size(); m += 1) {
+                        if (s.members[m].value.identifier.value == fa.field.value) {
+                            found = true;
+                            match (
+                                self.resolve_type(
+                                    &program,
+                                    s.members[m].value.member_type.value,
+                                    fa.field.span
+                                )
+                            ) {
+                                ResultType::Err(e) {
+                                    self.push_error(e);
+                                },
+                                ResultType::Ok(ft) {
+                                    self.identifier_hover(ft, fa.field);
+                                    self.push_definition(
+                                        fa.field.span,
+                                        s.members[m].value.identifier.span
+                                    );
+                                    self.set_last(ft);
+                                }
+                            }
+                        }
+                    }
+                    if (!found) {
+                        self.push_error(
+                            SemanticCheckerError.at(
+                                ErrorSeverity::HIGH,
+                                "Struct '"
+                                    + struct_name
+                                    + "' has no field '"
+                                    + fa.field.value
+                                    + "'.",
+                                fa.field.span
+                            )
+                        );
+                    }
                 }
             }
+        } else {
+            self.push_error(
+                SemanticCheckerError.at(
+                    ErrorSeverity::HIGH,
+                    "Cannot access field on type '" + inst_ty.to_string() + "'.",
+                    span
+                )
+            );
         }
     }
 
     fn check_index(self, &Program program, IndexExpression idx, Span span): void {
         self.visit_expression(&program, idx.collection);
-        match (self.read_last()) {
-            ResultType::Err(e) {
-                self.push_error(e);
+        let col_ty = self.read_last();
+        self.visit_expression(&program, idx.index);
+        let idx_ty = self.read_last();
+        if (idx_ty not matches Type::I64) {
+            self.push_error(
+                SemanticCheckerError.at(
+                    ErrorSeverity::HIGH,
+                    "Array index must be of type `i64`.",
+                    idx.index.span
+                )
+            );
+        }
+        match (col_ty) {
+            Type::Vector(inner) {
+                self.set_last(inner);
             },
-            ResultType::Ok(col_ty) {
-                self.visit_expression(&program, idx.index);
-                match (self.read_last()) {
-                    ResultType::Err(e) {
-                        self.push_error(e);
-                    },
-                    ResultType::Ok(idx_ty) {
-                        if (idx_ty not matches Type::I64) {
-                            self.push_error(
-                                SemanticCheckerError.at(
-                                    ErrorSeverity::HIGH,
-                                    "Array index must be of type `i64`.",
-                                    idx.index.span
-                                )
-                            );
-                        }
-                        match (col_ty) {
-                            Type::Vector(inner) {
-                                self.set_last(inner);
-                            },
-                            Type::Str {
-                                self.set_last(Type::Char);
-                            },
-                            rest {
-                                self.push_error(
-                                    SemanticCheckerError.at(
-                                        ErrorSeverity::HIGH,
-                                        "Cannot index type '" + col_ty.to_string() + "'.",
-                                        span
-                                    )
-                                );
-                            }
-                        }
-                    }
-                }
+            Type::Str {
+                self.set_last(Type::Char);
+            },
+            rest {
+                self.push_error(
+                    SemanticCheckerError.at(
+                        ErrorSeverity::HIGH,
+                        "Cannot index type '" + col_ty.to_string() + "'.",
+                        span
+                    )
+                );
             }
         }
     }
@@ -2407,35 +2288,23 @@ struct SemanticChecker {
             return;
         }
         self.visit_expression(&program, elements[0]);
-        match (self.read_last()) {
-            ResultType::Err(e) {
-                self.push_error(e);
-            },
-            ResultType::Ok(elem_ty) {
-                for (let i = 1; i < elements.size(); i += 1) {
-                    self.visit_expression(&program, elements[i]);
-                    match (self.read_last()) {
-                        ResultType::Err(e) {
-                            self.push_error(e);
-                        },
-                        ResultType::Ok(t) {
-                            if (!elem_ty.eq(t)) {
-                                self.push_error(
-                                    SemanticCheckerError.expected_found(
-                                        ErrorSeverity::HIGH,
-                                        "Vector literal elements must have the same type.",
-                                        elem_ty.to_string(),
-                                        t.to_string(),
-                                        elements[i].span
-                                    )
-                                );
-                            }
-                        }
-                    }
-                }
-                self.set_last(Type::Vector(elem_ty));
+        let elem_ty = self.read_last();
+        for (let i = 1; i < elements.size(); i += 1) {
+            self.visit_expression(&program, elements[i]);
+            let t = self.read_last();
+            if (!elem_ty.eq(t)) {
+                self.push_error(
+                    SemanticCheckerError.expected_found(
+                        ErrorSeverity::HIGH,
+                        "Vector literal elements must have the same type.",
+                        elem_ty.to_string(),
+                        t.to_string(),
+                        elements[i].span
+                    )
+                );
             }
         }
+        self.set_last(Type::Vector(elem_ty));
     }
 
     fn check_struct_literal(self, &Program program, StructLiteralNode node): void {
@@ -2497,34 +2366,28 @@ struct SemanticChecker {
                         );
                     } else {
                         self.visit_expression(&program, field.value.value);
-                        match (self.read_last()) {
+                        let actual = self.read_last();
+                        match (self.resolve_type(&program, expected, field.span)) {
                             ResultType::Err(e) {
                                 self.push_error(e);
                             },
-                            ResultType::Ok(actual) {
-                                match (self.resolve_type(&program, expected, field.span)) {
-                                    ResultType::Err(e) {
-                                        self.push_error(e);
-                                    },
-                                    ResultType::Ok(exp) {
-                                        if (!exp.compatible(actual)) {
-                                            self.push_error(
-                                                SemanticCheckerError.expected_found(
-                                                    ErrorSeverity::HIGH,
-                                                    "Cannot assign a value of type `"
-                                                        + actual.to_string()
-                                                        + "` to field `"
-                                                        + field_name
-                                                        + "` of struct `"
-                                                        + struct_name
-                                                        + "`.",
-                                                    exp.to_string(),
-                                                    actual.to_string(),
-                                                    field.span
-                                                )
-                                            );
-                                        }
-                                    }
+                            ResultType::Ok(exp) {
+                                if (!exp.compatible(actual)) {
+                                    self.push_error(
+                                        SemanticCheckerError.expected_found(
+                                            ErrorSeverity::HIGH,
+                                            "Cannot assign a value of type `"
+                                                + actual.to_string()
+                                                + "` to field `"
+                                                + field_name
+                                                + "` of struct `"
+                                                + struct_name
+                                                + "`.",
+                                            exp.to_string(),
+                                            actual.to_string(),
+                                            field.span
+                                        )
+                                    );
                                 }
                             }
                         }
@@ -2644,34 +2507,28 @@ struct SemanticChecker {
                             },
                             OptionExpressionNode::Some(expr) {
                                 self.visit_expression(&program, expr);
-                                match (self.read_last()) {
+                                let actual = self.read_last();
+                                match (self.resolve_type(&program, tn.value, expr.span)) {
                                     ResultType::Err(e) {
                                         self.push_error(e);
                                     },
-                                    ResultType::Ok(actual) {
-                                        match (self.resolve_type(&program, tn.value, expr.span)) {
-                                            ResultType::Err(e) {
-                                                self.push_error(e);
-                                            },
-                                            ResultType::Ok(exp) {
-                                                if (!exp.compatible(actual)) {
-                                                    self.push_error(
-                                                        SemanticCheckerError.at(
-                                                            ErrorSeverity::HIGH,
-                                                            "Enum '"
-                                                                + enum_name
-                                                                + "' variant '"
-                                                                + el.variant_name.value
-                                                                + "' expects value of type '"
-                                                                + exp.to_string()
-                                                                + "', found '"
-                                                                + actual.to_string()
-                                                                + "'.",
-                                                            expr.span
-                                                        )
-                                                    );
-                                                }
-                                            }
+                                    ResultType::Ok(exp) {
+                                        if (!exp.compatible(actual)) {
+                                            self.push_error(
+                                                SemanticCheckerError.at(
+                                                    ErrorSeverity::HIGH,
+                                                    "Enum '"
+                                                        + enum_name
+                                                        + "' variant '"
+                                                        + el.variant_name.value
+                                                        + "' expects value of type '"
+                                                        + exp.to_string()
+                                                        + "', found '"
+                                                        + actual.to_string()
+                                                        + "'.",
+                                                    expr.span
+                                                )
+                                            );
                                         }
                                     }
                                 }
@@ -2681,26 +2538,20 @@ struct SemanticChecker {
                     OptionTypeNode::None {
                         if (el.variant_value matches OptionExpressionNode::Some(expr)) {
                             self.visit_expression(&program, expr);
-                            match (self.read_last()) {
-                                ResultType::Err(e) {
-                                    self.push_error(e);
-                                },
-                                ResultType::Ok(actual) {
-                                    self.push_error(
-                                        SemanticCheckerError.at(
-                                            ErrorSeverity::HIGH,
-                                            "Enum '"
-                                                + enum_name
-                                                + "' variant '"
-                                                + el.variant_name.value
-                                                + "' doesn't expect any value. Provided '"
-                                                + actual.to_string()
-                                                + "'.",
-                                            el.enum_name.span
-                                        )
-                                    );
-                                }
-                            }
+                            let actual = self.read_last();
+                            self.push_error(
+                                SemanticCheckerError.at(
+                                    ErrorSeverity::HIGH,
+                                    "Enum '"
+                                        + enum_name
+                                        + "' variant '"
+                                        + el.variant_name.value
+                                        + "' doesn't expect any value. Provided '"
+                                        + actual.to_string()
+                                        + "'.",
+                                    el.enum_name.span
+                                )
+                            );
                         }
                     }
                 }
@@ -2776,9 +2627,7 @@ struct SemanticChecker {
             }
             for (let i = 0; i < call.arguments.size(); i += 1) {
                 self.visit_expression(&program, call.arguments[i].value.value);
-                if (self.read_last() matches ResultType::Err(e)) {
-                    self.push_error(e);
-                }
+                self.read_last();
             }
             match (self.resolve_type(&program, extern_ret, span)) {
                 ResultType::Err(e) {
@@ -2799,32 +2648,27 @@ struct SemanticChecker {
 
             for (let i = 0; i < call.arguments.size(); i += 1) {
                 self.visit_expression(&program, call.arguments[i].value.value);
-                match (self.read_last()) {
-                    ResultType::Err(e) {
-                        self.push_error(e);
-                    },
-                    ResultType::Ok(t) {
-                        let argument_passed_by = call.arguments[i].value.passed_by.debug();
-                        let parameter_passed_by = std_fn.passed_by[i].debug();
+                let t = self.read_last();
+                let argument_passed_by = call.arguments[i].value.passed_by.debug();
+                let parameter_passed_by = std_fn.passed_by[i].debug();
 
-                        if (argument_passed_by != parameter_passed_by) {
-                            self.push_error(
-                                SemanticCheckerError.at(
-                                    ErrorSeverity::HIGH,
-                                    "Argument passing mode mismatch in call to '"
-                                        + name
-                                        + "': expected "
-                                        + parameter_passed_by
-                                        + ", got "
-                                        + argument_passed_by
-                                        + ".",
-                                    call.arguments[i].span
-                                )
-                            );
-                        }
-                        collected.push(t);
-                    }
+                if (argument_passed_by != parameter_passed_by) {
+                    self.push_error(
+                        SemanticCheckerError.at(
+                            ErrorSeverity::HIGH,
+                            "Argument passing mode mismatch in call to '"
+                                + name
+                                + "': expected "
+                                + parameter_passed_by
+                                + ", got "
+                                + argument_passed_by
+                                + ".",
+                            call.arguments[i].span
+                        )
+                    );
                 }
+                collected.push(t);
+
                 arg_exprs.push(call.arguments[i].value.value.value);
                 arg_spans.push(call.arguments[i].span);
             }
@@ -2847,9 +2691,7 @@ struct SemanticChecker {
         # Truly unknown
         for (let i = 0; i < call.arguments.size(); i += 1) {
             self.visit_expression(&program, call.arguments[i].value.value);
-            if (self.read_last() matches ResultType::Err(e)) {
-                self.push_error(e);
-            }
+            self.read_last();
         }
         self.push_error(
             SemanticCheckerError.at(ErrorSeverity::HIGH, "Unknown function '" + name + "'.", span)
@@ -2888,64 +2730,50 @@ struct SemanticChecker {
         for (let i = 0; i < n; i += 1) {
             self.visit_expression(&program, arguments[i].value.value);
 
-            match (self.read_last()) {
+            let actual = self.read_last();
+            match (
+                self.resolve_type(
+                    &program,
+                    parameters[i].value.parameter_type.value,
+                    parameters[i].span
+                )
+            ) {
                 ResultType::Err(e) {
                     self.push_error(e);
                 },
-                ResultType::Ok(actual) {
-                    match (
-                        self.resolve_type(
-                            &program,
-                            parameters[i].value.parameter_type.value,
-                            parameters[i].span
-                        )
-                    ) {
-                        ResultType::Err(e) {
-                            self.push_error(e);
-                        },
-                        ResultType::Ok(expected) {
-                            if (!expected.compatible(actual)) {
-                                self.push_error(
-                                    SemanticCheckerError.expected_found(
-                                        ErrorSeverity::HIGH,
-                                        "Argument type mismatch in call to '" + name + "'.",
-                                        expected.to_string(),
-                                        actual.to_string(),
-                                        arguments[i].span
-                                    )
-                                );
-                            }
+                ResultType::Ok(expected) {
+                    if (!expected.compatible(actual)) {
+                        self.push_error(
+                            SemanticCheckerError.expected_found(
+                                ErrorSeverity::HIGH,
+                                "Argument type mismatch in call to '" + name + "'.",
+                                expected.to_string(),
+                                actual.to_string(),
+                                arguments[i].span
+                            )
+                        );
+                    }
 
-                            let argument_passed_by = arguments[i].value.passed_by.debug();
-                            let parameter_passed_by = parameters[i].value.passed_by.debug();
+                    let argument_passed_by = arguments[i].value.passed_by.debug();
+                    let parameter_passed_by = parameters[i].value.passed_by.debug();
 
-                            if (argument_passed_by != parameter_passed_by) {
-                                self.push_error(
-                                    SemanticCheckerError.at(
-                                        ErrorSeverity::HIGH,
-                                        "Argument passing mode mismatch in call to '"
-                                            + name
-                                            + "': expected "
-                                            + parameter_passed_by
-                                            + ", got "
-                                            + argument_passed_by
-                                            + ".",
-                                        arguments[i].span
-                                    )
-                                );
-                            }
-                        }
+                    if (argument_passed_by != parameter_passed_by) {
+                        self.push_error(
+                            SemanticCheckerError.at(
+                                ErrorSeverity::HIGH,
+                                "Argument passing mode mismatch in call to '"
+                                    + name
+                                    + "': expected "
+                                    + parameter_passed_by
+                                    + ", got "
+                                    + argument_passed_by
+                                    + ".",
+                                arguments[i].span
+                            )
+                        );
                     }
                 }
             }
         }
     }
 };
-
-# Language server only: when set, bodies and hover / definition records that belong to other
-# files are skipped (see focus-filter.rp). Disabled by default.
-# Restricts the analysis to what is located in `path` (see FocusFilter).
-# Hover + go-to-definition on the *whole* parameter (type and name), pointing at the declared
-# type. A call site records exactly this (check_arguments resolves the parameter type with the
-# parameter's span), but only for functions that happen to be called from a checked body.
-# Doing it where the parameter is declared makes it independent of the callers.

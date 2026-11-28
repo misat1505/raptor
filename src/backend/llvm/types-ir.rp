@@ -48,6 +48,9 @@ extend Type {
             },
             Type::Unresolved {
                 return "ptr";
+            },
+            Type::Unknown {
+                return "";
             }
         }
     }
@@ -124,6 +127,9 @@ extend Type {
         }
         if (self matches Type::Unresolved(n)) {
             return n;
+        }
+        if (self matches Type::Unknown) {
+            return "";
         }
 
         # Vectors are written as "<element>[]", e.g. "str[]", "Token[][]". The

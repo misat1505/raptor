@@ -211,7 +211,7 @@ struct StdTypeChecker {
                         return ResultType::Err(SemanticCheckerError.new(
                             ErrorSeverity::HIGH,
                             "Parameter "
-                                + i as str
+                                + (i + 1) as str
                                 + " of function `"
                                 + std_fn.name
                                 + "` has an incompatible type (expected '"

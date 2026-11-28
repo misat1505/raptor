@@ -17,7 +17,8 @@ enum Type derives Debug, Clone {
     F64,
     Void,
     Vector(Type),
-    Unresolved(str)
+    Unresolved(str),
+    Unknown
 
     fn to_string(self): str {
         match (self) {
@@ -65,11 +66,18 @@ enum Type derives Debug, Clone {
             },
             Type::Unresolved(name) {
                 return name;
+            },
+            Type::Unknown {
+                return "unknown";
             }
         }
     }
 
     fn eq(self, Type b): bool {
+        if (b matches Type::Unknown) {
+            return true;
+        }
+
         match (self) {
             Type::Bool {
                 if (b matches Type::Bool) {
@@ -162,6 +170,9 @@ enum Type derives Debug, Clone {
                 } else {
                     return false;
                 }
+            },
+            Type::Unknown {
+                return true;
             }
         }
     }

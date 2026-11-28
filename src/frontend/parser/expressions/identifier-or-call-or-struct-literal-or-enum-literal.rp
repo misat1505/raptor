@@ -234,9 +234,8 @@ extend Parser {
                             },
                             OptionIdentifierNode::Some(field) {
                                 let current_category = self.current_token().category;
-                                let ct_category_debug = current_category.debug();
                                 let paren_open_category = TokenCategory::ParenOpen;
-                                if (ct_category_debug == paren_open_category.debug()) {
+                                if (current_category.same_as(&paren_open_category)) {
                                     if (
                                         self.consume_must_be(
                                             &TokenCategory::ParenOpen

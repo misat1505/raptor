@@ -81,6 +81,47 @@ struct Lexer derives Debug {
         return LexerError.at(ErrorSeverity::HIGH, message, span);
     }
 
+    fn skip_braced(self): ResultOptionToken {
+        let depth = 1;
+        let etx = (3 as u8) as char;
+        let apostrophe = (39 as u8) as char;
+        let backslash = (92 as u8) as char;
+        let c = self.src.current();
+        while (c != etx) {
+            if (c == '#') {
+                while (c != '\n' && c != etx) {
+                    c = self.src.next();
+                }
+            } else if (c == '\"' || c == apostrophe) {
+                let quote = c;
+                c = self.src.next();
+                while (c != quote && c != etx) {
+                    if (c == backslash) {
+                        c = self.src.next();
+                        if (c == etx) {
+                            break;
+                        }
+                    }
+                    c = self.src.next();
+                }
+                if (c != etx) {
+                    c = self.src.next();
+                }
+            } else {
+                if (c == '{') {
+                    depth += 1;
+                } else if (c == '}') {
+                    depth -= 1;
+                    if (depth == 0) {
+                        break;
+                    }
+                }
+                c = self.src.next();
+            }
+        }
+        return self.generate_token();
+    }
+
     fn next(self): ResultOptionToken {
         return self.generate_token();
     }
@@ -89,6 +130,23 @@ struct Lexer derives Debug {
         self.skip_whitespaces();
 
         self.position = self.src.position().clone();
+
+        # Identifiers and keywords are the most common token, and no other kind of token starts
+        # with a letter: go straight to them instead of running (and allocating the result of)
+        # six attempts that cannot succeed.
+        if (self.src.current().is_letter()) {
+            match (self.try_creating_identifier_or_keyword()) {
+                ResultOptionToken::Err(err) {
+                    return ResultOptionToken::Err(err);
+                },
+                ResultOptionToken::Ok(option_token) {
+                    if (option_token matches OptionToken::Some(value)) {
+                        self.current = OptionToken::Some(value);
+                        return ResultOptionToken::Ok(self.current);
+                    }
+                }
+            }
+        }
 
         let token = self.try_generating_sign();
 
@@ -426,7 +484,7 @@ struct Lexer derives Debug {
             return ResultOptionToken::Ok(OptionToken::None);
         }
 
-        let comment = "";
+        let comment_chars: char[] = [];
 
         while (true) {
             let current = self.src.next();
@@ -435,19 +493,19 @@ struct Lexer derives Debug {
                 break;
             }
 
-            if (comment.size() >= self.options.max_comment_length) {
+            if (comment_chars.size() >= self.options.max_comment_length) {
                 return ResultOptionToken::Err(self.create_error(
                     "Comment too long. Max comment length: "
                         + self.options.max_comment_length as str
                 ));
             }
 
-            comment += current;
+            comment_chars.push(current);
         }
 
         return ResultOptionToken::Ok(OptionToken::Some(Token {
             category: TokenCategory::Comment,
-            value: TokenValue::String(comment),
+            value: TokenValue::String(char_vector_to_str(&comment_chars)),
             span: self.current_span()
         }));
     }
@@ -540,7 +598,7 @@ struct Lexer derives Debug {
             return ResultOptionToken::Ok(OptionToken::None);
         }
 
-        let created_string = "";
+        let string_chars: char[] = [];
 
         let current = self.src.next();
 
@@ -551,7 +609,7 @@ struct Lexer derives Debug {
                 let escaped = Lexer.escape_char_or_invalid(next_char);
 
                 if (escaped != '\0' || next_char == '0') {
-                    created_string += escaped;
+                    string_chars.push(escaped);
                 } else {
                     let warning = LexerError.at(
                         ErrorSeverity::LOW,
@@ -561,8 +619,8 @@ struct Lexer derives Debug {
 
                     println(warning.message);
 
-                    created_string += '\\';
-                    created_string += next_char;
+                    string_chars.push('\\');
+                    string_chars.push(next_char);
                 }
             } else if (current == '\n') {
                 return ResultOptionToken::Err(self.create_error("Unexpected newline in string"));
@@ -577,11 +635,11 @@ struct Lexer derives Debug {
 
                 return ResultOptionToken::Ok(OptionToken::Some(Token {
                     category: TokenCategory::StringValue,
-                    value: TokenValue::String(created_string),
+                    value: TokenValue::String(char_vector_to_str(&string_chars)),
                     span
                 }));
             } else {
-                created_string += current;
+                string_chars.push(current);
             }
 
             current = self.src.next();
@@ -593,7 +651,7 @@ struct Lexer derives Debug {
 
         return ResultOptionToken::Ok(OptionToken::Some(Token {
             category: TokenCategory::StringValue,
-            value: TokenValue::String(created_string),
+            value: TokenValue::String(char_vector_to_str(&string_chars)),
             span: Span { start, end }
         }));
     }
@@ -758,20 +816,23 @@ struct Lexer derives Debug {
             return ResultOptionToken::Ok(OptionToken::None);
         }
 
-        let created_string = "";
+        # `str += char` allocates and copies the whole string for every character.
+        let identifier_chars: char[] = [];
 
         while (Lexer.char_is_still_identifier(current_char)) {
-            if (created_string.size() >= self.options.max_identifier_length) {
+            if (identifier_chars.size() >= self.options.max_identifier_length) {
                 return ResultOptionToken::Err(self.create_error(
                     "Identifier name too long. Max identifier length: "
                         + self.options.max_identifier_length as str
                 ));
             }
 
-            created_string += current_char;
+            identifier_chars.push(current_char);
 
             current_char = self.src.next();
         }
+
+        let created_string = char_vector_to_str(&identifier_chars);
 
         let end = self.src.position().clone();
 
@@ -798,84 +859,180 @@ struct Lexer derives Debug {
     }
 
     fn keyword_category(str value): OptionTokenCategory {
-        if (value == "fn") {
-            return OptionTokenCategory::Some(TokenCategory::Fn);
-        } else if (value == "for") {
-            return OptionTokenCategory::Some(TokenCategory::For);
-        } else if (value == "while") {
-            return OptionTokenCategory::Some(TokenCategory::While);
-        } else if (value == "if") {
-            return OptionTokenCategory::Some(TokenCategory::If);
-        } else if (value == "else") {
-            return OptionTokenCategory::Some(TokenCategory::Else);
-        } else if (value == "return") {
-            return OptionTokenCategory::Some(TokenCategory::Return);
-        } else if (value == "i8") {
-            return OptionTokenCategory::Some(TokenCategory::I8);
-        } else if (value == "i16") {
-            return OptionTokenCategory::Some(TokenCategory::I16);
-        } else if (value == "i32") {
-            return OptionTokenCategory::Some(TokenCategory::I32);
-        } else if (value == "i64") {
-            return OptionTokenCategory::Some(TokenCategory::I64);
-        } else if (value == "u8") {
-            return OptionTokenCategory::Some(TokenCategory::U8);
-        } else if (value == "u16") {
-            return OptionTokenCategory::Some(TokenCategory::U16);
-        } else if (value == "u32") {
-            return OptionTokenCategory::Some(TokenCategory::U32);
-        } else if (value == "u64") {
-            return OptionTokenCategory::Some(TokenCategory::U64);
-        } else if (value == "f64") {
-            return OptionTokenCategory::Some(TokenCategory::F64);
-        } else if (value == "str") {
-            return OptionTokenCategory::Some(TokenCategory::String);
-        } else if (value == "char") {
-            return OptionTokenCategory::Some(TokenCategory::Char);
-        } else if (value == "void") {
-            return OptionTokenCategory::Some(TokenCategory::Void);
-        } else if (value == "bool") {
-            return OptionTokenCategory::Some(TokenCategory::Bool);
-        } else if (value == "true") {
-            return OptionTokenCategory::Some(TokenCategory::True);
-        } else if (value == "false") {
-            return OptionTokenCategory::Some(TokenCategory::False);
-        } else if (value == "as") {
-            return OptionTokenCategory::Some(TokenCategory::As);
-        } else if (value == "switch") {
-            return OptionTokenCategory::Some(TokenCategory::Switch);
-        } else if (value == "break") {
-            return OptionTokenCategory::Some(TokenCategory::Break);
-        } else if (value == "continue") {
-            return OptionTokenCategory::Some(TokenCategory::Continue);
-        } else if (value == "import") {
-            return OptionTokenCategory::Some(TokenCategory::Import);
-        } else if (value == "extern") {
-            return OptionTokenCategory::Some(TokenCategory::Extern);
-        } else if (value == "let") {
-            return OptionTokenCategory::Some(TokenCategory::Let);
-        } else if (value == "struct") {
-            return OptionTokenCategory::Some(TokenCategory::Struct);
-        } else if (value == "enum") {
-            return OptionTokenCategory::Some(TokenCategory::Enum);
-        } else if (value == "match") {
-            return OptionTokenCategory::Some(TokenCategory::Match);
-        } else if (value == "rest") {
-            return OptionTokenCategory::Some(TokenCategory::Rest);
-        } else if (value == "derives") {
-            return OptionTokenCategory::Some(TokenCategory::Derives);
-        } else if (value == "matches") {
-            return OptionTokenCategory::Some(TokenCategory::Matches);
-        } else if (value == "not") {
-            return OptionTokenCategory::Some(TokenCategory::Not);
-        } else if (value == "extend") {
-            return OptionTokenCategory::Some(TokenCategory::Extend);
-        } else if (value == "interface") {
-            return OptionTokenCategory::Some(TokenCategory::Interface);
-        } else if (value == "implements") {
-            return OptionTokenCategory::Some(TokenCategory::Implements);
+        let length = value.size();
+        if (length < 2 || length > 10) {
+            return OptionTokenCategory::None;
         }
-
+        let first = value[0];
+        if (first == 'f') {
+            if (value == "fn") {
+                return OptionTokenCategory::Some(TokenCategory::Fn);
+            }
+            if (value == "for") {
+                return OptionTokenCategory::Some(TokenCategory::For);
+            }
+            if (value == "f64") {
+                return OptionTokenCategory::Some(TokenCategory::F64);
+            }
+            if (value == "false") {
+                return OptionTokenCategory::Some(TokenCategory::False);
+            }
+            return OptionTokenCategory::None;
+        }
+        if (first == 'w') {
+            if (value == "while") {
+                return OptionTokenCategory::Some(TokenCategory::While);
+            }
+            return OptionTokenCategory::None;
+        }
+        if (first == 'i') {
+            if (value == "if") {
+                return OptionTokenCategory::Some(TokenCategory::If);
+            }
+            if (value == "i8") {
+                return OptionTokenCategory::Some(TokenCategory::I8);
+            }
+            if (value == "i16") {
+                return OptionTokenCategory::Some(TokenCategory::I16);
+            }
+            if (value == "i32") {
+                return OptionTokenCategory::Some(TokenCategory::I32);
+            }
+            if (value == "i64") {
+                return OptionTokenCategory::Some(TokenCategory::I64);
+            }
+            if (value == "import") {
+                return OptionTokenCategory::Some(TokenCategory::Import);
+            }
+            if (value == "interface") {
+                return OptionTokenCategory::Some(TokenCategory::Interface);
+            }
+            if (value == "implements") {
+                return OptionTokenCategory::Some(TokenCategory::Implements);
+            }
+            return OptionTokenCategory::None;
+        }
+        if (first == 'e') {
+            if (value == "else") {
+                return OptionTokenCategory::Some(TokenCategory::Else);
+            }
+            if (value == "extern") {
+                return OptionTokenCategory::Some(TokenCategory::Extern);
+            }
+            if (value == "enum") {
+                return OptionTokenCategory::Some(TokenCategory::Enum);
+            }
+            if (value == "extend") {
+                return OptionTokenCategory::Some(TokenCategory::Extend);
+            }
+            return OptionTokenCategory::None;
+        }
+        if (first == 'r') {
+            if (value == "return") {
+                return OptionTokenCategory::Some(TokenCategory::Return);
+            }
+            if (value == "rest") {
+                return OptionTokenCategory::Some(TokenCategory::Rest);
+            }
+            return OptionTokenCategory::None;
+        }
+        if (first == 'u') {
+            if (value == "u8") {
+                return OptionTokenCategory::Some(TokenCategory::U8);
+            }
+            if (value == "u16") {
+                return OptionTokenCategory::Some(TokenCategory::U16);
+            }
+            if (value == "u32") {
+                return OptionTokenCategory::Some(TokenCategory::U32);
+            }
+            if (value == "u64") {
+                return OptionTokenCategory::Some(TokenCategory::U64);
+            }
+            return OptionTokenCategory::None;
+        }
+        if (first == 's') {
+            if (value == "str") {
+                return OptionTokenCategory::Some(TokenCategory::String);
+            }
+            if (value == "switch") {
+                return OptionTokenCategory::Some(TokenCategory::Switch);
+            }
+            if (value == "struct") {
+                return OptionTokenCategory::Some(TokenCategory::Struct);
+            }
+            return OptionTokenCategory::None;
+        }
+        if (first == 'c') {
+            if (value == "char") {
+                return OptionTokenCategory::Some(TokenCategory::Char);
+            }
+            if (value == "continue") {
+                return OptionTokenCategory::Some(TokenCategory::Continue);
+            }
+            return OptionTokenCategory::None;
+        }
+        if (first == 'v') {
+            if (value == "void") {
+                return OptionTokenCategory::Some(TokenCategory::Void);
+            }
+            return OptionTokenCategory::None;
+        }
+        if (first == 'b') {
+            if (value == "bool") {
+                return OptionTokenCategory::Some(TokenCategory::Bool);
+            }
+            if (value == "break") {
+                return OptionTokenCategory::Some(TokenCategory::Break);
+            }
+            return OptionTokenCategory::None;
+        }
+        if (first == 't') {
+            if (value == "true") {
+                return OptionTokenCategory::Some(TokenCategory::True);
+            }
+            return OptionTokenCategory::None;
+        }
+        if (first == 'a') {
+            if (value == "as") {
+                return OptionTokenCategory::Some(TokenCategory::As);
+            }
+            return OptionTokenCategory::None;
+        }
+        if (first == 'l') {
+            if (value == "let") {
+                return OptionTokenCategory::Some(TokenCategory::Let);
+            }
+            return OptionTokenCategory::None;
+        }
+        if (first == 'm') {
+            if (value == "match") {
+                return OptionTokenCategory::Some(TokenCategory::Match);
+            }
+            if (value == "matches") {
+                return OptionTokenCategory::Some(TokenCategory::Matches);
+            }
+            return OptionTokenCategory::None;
+        }
+        if (first == 'd') {
+            if (value == "derives") {
+                return OptionTokenCategory::Some(TokenCategory::Derives);
+            }
+            return OptionTokenCategory::None;
+        }
+        if (first == 'n') {
+            if (value == "not") {
+                return OptionTokenCategory::Some(TokenCategory::Not);
+            }
+            return OptionTokenCategory::None;
+        }
         return OptionTokenCategory::None;
     }
 };
+
+# Precondition: the current token is `{` (so the reader sits right after it). Moves the reader
+# to the matching `}` without producing tokens (strings, chars and `#` comments are honoured),
+# then generates that `}` as the current token. Stops at ETX when the braces are unbalanced.
+# Keyword lookup. Every identifier of the program goes through here, and a plain chain of
+# string comparisons costs one strcmp per keyword for every non-keyword. Length and first
+# letter rule out nearly all of them. Keep in sync with TokenCategory.

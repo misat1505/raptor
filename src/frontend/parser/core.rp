@@ -9,7 +9,8 @@ import "./parser-results.rp";
 
 
 struct Parser derives Debug {
-    Lexer lexer
+    Lexer lexer,
+    bool skip_bodies
 
     fn new(&Lexer lexer): ResultParser {
         let primed = lexer;
@@ -25,7 +26,11 @@ struct Parser derives Debug {
             return ResultParser::Err(ParserError.from_lexer(&err));
         }
 
-        return ResultParser::Ok(Parser { lexer: primed });
+        return ResultParser::Ok(Parser { lexer: primed, skip_bodies: false });
+    }
+
+    fn set_skip_bodies(self, bool value): void {
+        self.skip_bodies = value;
     }
 
     fn next_token(self): ResultOptionToken {
@@ -63,8 +68,7 @@ struct Parser derives Debug {
     fn consume_must_be(self, &TokenCategory category): ResultToken {
         let current_token = self.current_token();
 
-        # TODO: temporary workaround with debug
-        if (current_token.category.debug() == category.debug()) {
+        if (current_token.category.same_as(&category)) {
             let advance = self.next_token();
             if (advance matches ResultOptionToken::Err(err)) {
                 return ResultToken::Err(ParserError.from_lexer(&err));
@@ -85,8 +89,7 @@ struct Parser derives Debug {
     fn consume_if_matches(self, &TokenCategory category): ResultOptionToken {
         let current_token = self.current_token();
 
-        # TODO: temporary workaround with debug
-        if (current_token.category.debug() == category.debug()) {
+        if (current_token.category.same_as(&category)) {
             let advance = self.next_token();
             if (advance matches ResultOptionToken::Err(err)) {
                 return ResultOptionToken::Err(err);
@@ -127,3 +130,6 @@ enum ResultParser derives Debug {
     Ok(Parser),
     Err(ParserError)
 };
+
+# Skeleton mode: function / method bodies are skipped character-wise (no tokens, no AST) and
+# replaced by an empty block. Used by the LSP backend for files other than the edited one.

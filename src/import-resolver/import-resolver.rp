@@ -14,7 +14,8 @@ struct ImportResolver {
     str[] visited,
     LexerOptions lexer_options,
     str[] overlay_paths,
-    str[] overlay_sources
+    str[] overlay_sources,
+    str skeleton_except
 
     fn new(&LexerOptions lexer_options): ImportResolver {
         return ImportResolver {
@@ -22,8 +23,13 @@ struct ImportResolver {
             visited: [],
             lexer_options,
             overlay_paths: [],
-            overlay_sources: []
+            overlay_sources: [],
+            skeleton_except: ""
         };
+    }
+
+    fn set_skeleton_except(self, str path): void {
+        self.skeleton_except = path;
     }
 
     fn add_overlay(self, str path, str source): void {
@@ -341,6 +347,12 @@ struct ImportResolver {
                 return ResultProgram::Err(err);
             },
             ResultParser::Ok(parser) {
+                if (
+                    self.skeleton_except != ""
+                        && ImportResolver.normalize_path(path) != self.skeleton_except
+                ) {
+                    parser.set_skip_bodies(true);
+                }
                 return parser.parse();
             }
         }
@@ -497,3 +509,5 @@ struct ImportResolver {
         return -1;
     }
 };
+
+# Skeleton mode: every file except `path` (normalized) is parsed without function bodies.

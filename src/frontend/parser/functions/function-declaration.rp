@@ -92,7 +92,7 @@ extend Parser {
             }
         }
 
-        match (self.parse_statement_block()) {
+        match (self.parse_function_body()) {
             ResultOptionBlockNode::Err(err) {
                 return ResultOptionFunctionDeclarationNode::Err(err);
             },

@@ -11,11 +11,13 @@ enum OptionChar derives Debug {
     None
 };
 
+# `str` is a bare C string: `s[i]` runs strlen(s) for the bounds check, so reading a file
+# byte by byte through it is O(n^2). The source is therefore widened once into a `char[]`
+# (O(1) indexing, length stored in the vector) and the reader indexes that instead.
 struct LazyStreamReader derives Debug {
-    str src,
+    char[] chars,
     i64 src_len,
     i64 read_offset,
-    str current_line,
     char current_char,
     OptionU8Vec newline,
     Position current_position,
@@ -37,11 +39,11 @@ struct LazyStreamReader derives Debug {
     }
 
     fn new(str src, OptionStr filename): LazyStreamReader {
+        let chars = str_to_char_vector(&src);
         return LazyStreamReader {
-            src,
-            src_len: src.size(),
+            chars,
+            src_len: chars.size(),
             read_offset: 0,
-            current_line: "",
             current_char: (2 as u8) as char,
             newline: OptionU8Vec::None,
             current_position: Position { line: 0, column: 0, offset: 0, filename },
@@ -67,12 +69,12 @@ struct LazyStreamReader derives Debug {
             return OptionChar::None;
         }
 
-        let first_char = self.src[self.read_offset];
+        let first_char = self.chars[self.read_offset];
         if (first_char == '\r') {
             let newline_seq = [first_char as u8];
             self.read_offset += 1;
             if (self.read_offset < self.src_len) {
-                let second_char = self.src[self.read_offset];
+                let second_char = self.chars[self.read_offset];
                 if (second_char == '\n') {
                     newline_seq.push(second_char as u8);
                     self.read_offset += 1;
@@ -96,7 +98,7 @@ struct LazyStreamReader derives Debug {
             return (3 as u8) as char;  # ETX
         }
 
-        let first_byte = self.src[self.read_offset];
+        let first_byte = self.chars[self.read_offset];
         self.read_offset += 1;
         return first_byte;
     }
@@ -125,12 +127,9 @@ struct LazyStreamReader derives Debug {
             }
             self.current_position.line += 1;
             self.current_position.column = 1;
-            self.current_line = "";
             return;
         }
         self.current_position.offset += 1;
         self.current_position.column += 1;
-
-        self.current_line += read_character;
     }
 };

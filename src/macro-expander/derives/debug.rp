@@ -340,6 +340,9 @@ extend MacroExpander {
             },
             Type::Unresolved {
                 return "unresolved_var";
+            },
+            Type::Unknown {
+                return "unknown_var";
             }
         }
     }

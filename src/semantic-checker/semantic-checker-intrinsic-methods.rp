@@ -30,20 +30,19 @@ extend SemanticChecker {
 
                     self.visit_expression(&program, argument.value.value);
 
-                    if (self.read_last(argument.span) matches ResultType::Ok(arg_type)) {
-                        if (arg_type.debug() != vector_inner_type.debug()) {
+                    let arg_type = self.read_last();
+                    if (arg_type.debug() != vector_inner_type.debug()) {
+                        if (arg_type not matches Type::Unknown) {
                             return CheckForIntrinsicMethodCallData::ErrorInCall("Method 'push' expects an argument of type '"
                                 + vector_inner_type.to_string()
                                 + "', but '"
                                 + arg_type.to_string()
                                 + "' was provided.");
                         }
-
-                        self.set_last(Type::Void);
-                        return CheckForIntrinsicMethodCallData::Ok;
-                    } else {
-                        return CheckForIntrinsicMethodCallData::ErrorInCall("Failed to resolve the type of the argument passed to method 'push'.");
                     }
+
+                    self.set_last(Type::Void);
+                    return CheckForIntrinsicMethodCallData::Ok;
                 } else if (mc.field.value == "ext") {
                     if (mc.arguments.size() != 1) {
                         return CheckForIntrinsicMethodCallData::ErrorInCall("Method 'ext' expects exactly 1 argument, but "
@@ -59,20 +58,19 @@ extend SemanticChecker {
 
                     self.visit_expression(&program, argument.value.value);
 
-                    if (self.read_last(argument.span) matches ResultType::Ok(arg_type)) {
-                        if (arg_type.debug() != type.debug()) {
+                    let arg_type = self.read_last();
+                    if (arg_type.debug() != type.debug()) {
+                        if (arg_type not matches Type::Unknown) {
                             return CheckForIntrinsicMethodCallData::ErrorInCall("Method 'ext' expects an argument of type '"
                                 + type.to_string()
                                 + "', but '"
                                 + arg_type.to_string()
                                 + "' was provided.");
                         }
-
-                        self.set_last(Type::Void);
-                        return CheckForIntrinsicMethodCallData::Ok;
-                    } else {
-                        return CheckForIntrinsicMethodCallData::ErrorInCall("Failed to resolve the type of the argument passed to method 'ext'.");
                     }
+
+                    self.set_last(Type::Void);
+                    return CheckForIntrinsicMethodCallData::Ok;
                 } else if (mc.field.value == "size") {
                     if (mc.arguments.size() != 0) {
                         return CheckForIntrinsicMethodCallData::ErrorInCall("Method 'size' expects no arguments, but "

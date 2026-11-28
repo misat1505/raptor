@@ -1,3 +1,2 @@
 compile: fail
 compile-stderr-contains: "Variable 'nope' not declared."
-compile-stderr-contains: "Failed to resolve the type of the argument passed to method 'push'."

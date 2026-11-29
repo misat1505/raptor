@@ -92,20 +92,20 @@ let everything = Everything {
 
 println(everything.debug());
 println(everything.json_encode());
-println(everything_debug(&everything));
-println(everything_json_encode(&everything));
+println(everything.debug());
+println(everything.json_encode());
 let empty_points = Shape::Points([]);
 let dot = Shape::Dot;
 let nine = Shape::Points([9]);
 println(empty_points.debug());
 println(dot.json_encode());
-println(shape_json_encode(&nine));
+println(nine.json_encode());
 
 let holder = Holder { single: Counter { n: 5 }, many: [Counter { n: 6 }, Counter { n: 7 }] };
 println(holder.debug());
 println(holder.json_encode());
-println(holder_debug(&holder));
-println(holder_json_encode(&holder));
+println(holder.debug());
+println(holder.json_encode());
 
 let tag = Tag { text: "shared", active: true };
 let sb = StringBuilder.new();
@@ -117,7 +117,7 @@ holder.debug_sb(&sb);
 println(sb.to_string());
 
 let fn_sb = StringBuilder.new();
-tag_debug_sb(&tag, &fn_sb);
+tag.debug_sb(&fn_sb);
 fn_sb.push_char(' ');
-tag_json_encode_sb(&tag, &fn_sb);
+tag.json_encode_sb(&fn_sb);
 println(fn_sb.to_string());

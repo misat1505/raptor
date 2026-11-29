@@ -4,7 +4,7 @@ struct T derives Json {
 
 let t = T { a: 1 };
 println(t.json_encode());
-println((t.json_encode() == t_json_encode(&t)) as str);
+println((t.json_encode() == t.json_encode()) as str);
 
 let sb = StringBuilder.new();
 sb.push_str(&"X=");

@@ -253,20 +253,6 @@ struct MacroExpander {
         });
     }
 
-    fn call_value(&str fn_name, &Expression arg): Expression {
-        let args: ArgumentNode[] = [];
-        args.push(
-            ArgumentNode {
-                value: Argument { value: MacroExpander.expr(&arg), passed_by: PassedBy::Value },
-                span: Span.default()
-            }
-        );
-        return Expression::FunctionCall(FunctionCallExpression {
-            identifier: MacroExpander.ident(&fn_name),
-            arguments: args
-        });
-    }
-
     fn return_expr(&Expression e): Statement {
         return Statement::Return(OptionExpressionNode::Some(MacroExpander.expr(&e)));
     }
@@ -443,15 +429,6 @@ struct MacroExpander {
         });
     }
 
-    fn function_call_stmt(&str fn_name, &ArgumentNode[] arguments): StatementNode {
-        return MacroExpander.stmt(
-            &Statement::FunctionCall(FunctionCallExpression {
-                identifier: MacroExpander.ident(&fn_name),
-                arguments
-            })
-        );
-    }
-
     fn sb_push_str_stmt(Expression value): StatementNode {
         return MacroExpander.stmt(
             &Statement::Expression(MacroExpander.expr(
@@ -561,7 +538,6 @@ struct MacroExpander {
         Type ty,
         Expression expression,
         str ctx,
-        ExpansionStrategy strategy,
         bool in_vector
     ): void {
         match (ty) {
@@ -576,29 +552,13 @@ struct MacroExpander {
                 MacroExpander.emit_lit(&e, f.char_quote);
             },
             Type::Unresolved(type_name) {
-                MacroExpander.sb_emit_dependency(
-                    &program,
-                    &e,
-                    &f,
-                    type_name,
-                    expression,
-                    ctx,
-                    strategy
-                );
+                MacroExpander.sb_emit_dependency(&program, &e, &f, type_name, expression, ctx);
             },
             Type::Vector(inner_type) {
                 if (in_vector && !f.nest_vectors) {
                     MacroExpander.emit_lit(&e, f.nested_vector_literal);
                 } else {
-                    MacroExpander.sb_emit_vector(
-                        &program,
-                        &e,
-                        &f,
-                        inner_type,
-                        expression,
-                        ctx,
-                        strategy
-                    );
+                    MacroExpander.sb_emit_vector(&program, &e, &f, inner_type, expression, ctx);
                 }
             },
             rest {
@@ -620,57 +580,22 @@ struct MacroExpander {
         &SbFormat f,
         str type_name,
         Expression expression,
-        str ctx,
-        ExpansionStrategy strategy
+        str ctx
     ): void {
         let snake = to_snake_case(type_name);
         let sb_fn_name = snake + f.fn_suffix + "_sb";
         let plain_fn_name = snake + f.fn_suffix;
 
         let has_derive = MacroExpander.type_has_derive(&program, type_name, f.derive_name);
-        let has_sb_fn = has_derive || MacroExpander.function_exists(&program, sb_fn_name);
+
         let has_sb_method =
             has_derive || MacroExpander.type_has_method(&program, type_name, f.sb_method);
-        let has_plain_fn = MacroExpander.function_exists(&program, plain_fn_name);
+
+        let has_sb_fn = has_derive || MacroExpander.function_exists(&program, sb_fn_name);
+
         let has_plain_method = MacroExpander.type_has_method(&program, type_name, f.plain_method);
 
-        # 0 = sb function, 1 = sb method, 2 = plain function, 3 = plain method
-        let mode = 3;
-        match (strategy) {
-            ExpansionStrategy::FunctionBased {
-                if (has_sb_fn) {
-                    mode = 0;
-                } else if (has_sb_method) {
-                    mode = 1;
-                } else if (has_plain_fn) {
-                    mode = 2;
-                }
-            },
-            ExpansionStrategy::MethodBased {
-                if (has_sb_method) {
-                    mode = 1;
-                } else if (has_sb_fn) {
-                    mode = 0;
-                } else if (has_plain_method) {
-                    mode = 3;
-                } else {
-                    mode = 2;
-                }
-            }
-        }
-
-        if (mode == 0) {
-            MacroExpander.emit_stmt(
-                &e,
-                MacroExpander.function_call_stmt(
-                    &sb_fn_name,
-                    &[
-                        MacroExpander.arg(&expression, &PassedBy::Reference),
-                        MacroExpander.arg(&MacroExpander.var(&"sb"), &PassedBy::Reference)
-                    ]
-                )
-            );
-        } else if (mode == 1) {
+        if (has_sb_method) {
             MacroExpander.emit_stmt(
                 &e,
                 MacroExpander.stmt(
@@ -683,18 +608,34 @@ struct MacroExpander {
                     ))
                 )
             );
-        } else {
-            let temp = ctx + "_dep";
-            let plain_call = MacroExpander.method_call_expr(&expression, &f.plain_method, &[]);
-            if (mode == 2) {
-                plain_call = MacroExpander.call_ref(&plain_fn_name, &expression);
-            }
+            return;
+        }
+
+        if (has_sb_fn) {
             MacroExpander.emit_stmt(
                 &e,
-                MacroExpander.stmt(&MacroExpander.let_(&temp, &plain_call, &OptionTypeNode::None))
+                MacroExpander.stmt(
+                    &Statement::Expression(MacroExpander.expr(
+                        &MacroExpander.call_ref(&sb_fn_name, &expression)
+                    ))
+                )
             );
-            MacroExpander.emit_stmt(&e, MacroExpander.sb_push_str_stmt(MacroExpander.var(&temp)));
+            return;
         }
+
+        let temp = ctx + "_dep";
+        let plain_call = MacroExpander.method_call_expr(&expression, &f.plain_method, &[]);
+
+        if (!has_plain_method) {
+            plain_call = MacroExpander.call_ref(&plain_fn_name, &expression);
+        }
+
+        MacroExpander.emit_stmt(
+            &e,
+            MacroExpander.stmt(&MacroExpander.let_(&temp, &plain_call, &OptionTypeNode::None))
+        );
+
+        MacroExpander.emit_stmt(&e, MacroExpander.sb_push_str_stmt(MacroExpander.var(&temp)));
     }
 
     fn sb_emit_vector(
@@ -703,15 +644,13 @@ struct MacroExpander {
         &SbFormat f,
         Type inner_type,
         Expression expression,
-        str ctx,
-        ExpansionStrategy strategy
+        str ctx
     ): void {
         let vector_variable = ctx + "_vec";
         let index_variable = ctx + "_i";
 
         MacroExpander.emit_lit(&e, "[");
 
-        # Bind the vector to a temp so it can be indexed in the loop.
         MacroExpander.emit_stmt(
             &e,
             MacroExpander.stmt(
@@ -758,7 +697,6 @@ struct MacroExpander {
             inner_type,
             MacroExpander.index(&vector_variable, &index_variable),
             ctx + "_e",
-            strategy,
             true
         );
         MacroExpander.emit_stmt(
@@ -822,57 +760,11 @@ struct MacroExpander {
 
     fn sb_install(
         &MacroExpander me,
-        &Program program,
         &DeclaredType declared_type,
-        str type_name,
         &SbFormat f,
-        &BlockNode function_block,
         &BlockNode method_block,
         &Span derive_span
     ): void {
-        let snake = to_snake_case(type_name);
-        let sb_fn_name = snake + f.fn_suffix + "_sb";
-
-        me.insert_function(
-            &program,
-            &FunctionDeclaration {
-                identifier: MacroExpander.ident(&sb_fn_name),
-                parameters: [
-                    MacroExpander.param_ref(&type_name, &"self"),
-                    MacroExpander.sb_param()
-                ],
-                return_type: MacroExpander.sb_type(),
-                block: function_block
-            },
-            &derive_span
-        );
-
-        me.insert_function(
-            &program,
-            &FunctionDeclaration {
-                identifier: MacroExpander.ident(&snake + f.fn_suffix),
-                parameters: [MacroExpander.param_ref(&type_name, &"self")],
-                return_type: MacroExpander.type(&Type::Str),
-                block: MacroExpander.block(
-                    &[
-                        MacroExpander.sb_new_stmt(),
-                        MacroExpander.function_call_stmt(
-                            &sb_fn_name,
-                            &[
-                                MacroExpander.arg(
-                                    &MacroExpander.var(&"self"),
-                                    &PassedBy::Reference
-                                ),
-                                MacroExpander.arg(&MacroExpander.var(&"sb"), &PassedBy::Reference)
-                            ]
-                        ),
-                        MacroExpander.sb_return_string_stmt()
-                    ]
-                )
-            },
-            &derive_span
-        );
-
         let sb_method = TypeMethod {
             identifier: MacroExpander.ident(&f.sb_method),
             self_identifier: OptionIdentifierNode::Some(MacroExpander.ident(&"self")),

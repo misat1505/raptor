@@ -540,7 +540,7 @@ fn stage_semantic(&CliOptions opts, &Program program, f64 total_started): i64 {
 
     if (opts.dump) {
         let ast_dump_time = now_ms();
-        let text = program_debug(&program);
+        let text = program.debug();
         text = text.replace_all("\\", "\\\\");
         text = text.replace_all("\n", "\\n");
         text = text.replace_all("\r", "\\r");

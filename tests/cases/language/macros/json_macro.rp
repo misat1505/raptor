@@ -46,4 +46,4 @@ let users = [
 
 let user_repository = UserRepository { users: users };
 
-println(user_repository_json_encode(&user_repository));
+println(user_repository.json_encode());

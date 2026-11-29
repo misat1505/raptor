@@ -12,50 +12,19 @@ extend MacroExpander {
         }
 
         let format = MacroExpander.sb_format_debug();
-        let type_name = "";
         let stmts: StatementNode[] = [];
-        let function_based_block = MacroExpander.block(&stmts);
         let method_based_block = MacroExpander.block(&stmts);
 
         match (declared_type) {
             DeclaredType::Enum(enum_declaration) {
-                type_name = enum_declaration.identifier.value;
-                function_based_block = MacroExpander.enum_debug_block(
-                    &program,
-                    enum_declaration,
-                    ExpansionStrategy::FunctionBased
-                );
-                method_based_block = MacroExpander.enum_debug_block(
-                    &program,
-                    enum_declaration,
-                    ExpansionStrategy::MethodBased
-                );
+                method_based_block = MacroExpander.enum_debug_block(&program, enum_declaration);
             },
             DeclaredType::Struct(struct_declaration) {
-                type_name = struct_declaration.identifier.value;
-                function_based_block = MacroExpander.struct_debug_block(
-                    &program,
-                    struct_declaration,
-                    ExpansionStrategy::FunctionBased
-                );
-                method_based_block = MacroExpander.struct_debug_block(
-                    &program,
-                    struct_declaration,
-                    ExpansionStrategy::MethodBased
-                );
+                method_based_block = MacroExpander.struct_debug_block(&program, struct_declaration);
             }
         }
 
-        MacroExpander.sb_install(
-            &self,
-            &program,
-            &declared_type,
-            type_name,
-            &format,
-            &function_based_block,
-            &method_based_block,
-            &derive_span
-        );
+        MacroExpander.sb_install(&self, &declared_type, &format, &method_based_block, &derive_span);
     }
 
     fn check_debug_dependencies(
@@ -187,11 +156,7 @@ extend MacroExpander {
         }
     }
 
-    fn struct_debug_block(
-        &Program program,
-        StructDeclaration struct_declaration,
-        ExpansionStrategy expansion_strategy
-    ): BlockNode {
+    fn struct_debug_block(&Program program, StructDeclaration struct_declaration): BlockNode {
         let format = MacroExpander.sb_format_debug();
         let emit = MacroExpander.emit_new();
 
@@ -212,7 +177,6 @@ extend MacroExpander {
                 member.value.member_type.value,
                 MacroExpander.field_access(&"self", &field_name),
                 "self_" + field_name,
-                expansion_strategy,
                 false
             );
         }
@@ -224,11 +188,7 @@ extend MacroExpander {
         return MacroExpander.block(&stmts);
     }
 
-    fn enum_debug_block(
-        &Program program,
-        EnumDeclaration enum_declaration,
-        ExpansionStrategy expansion_strategy
-    ): BlockNode {
+    fn enum_debug_block(&Program program, EnumDeclaration enum_declaration): BlockNode {
         let format = MacroExpander.sb_format_debug();
         let enum_name = enum_declaration.identifier.value;
         let match_arms: MatchArmNode[] = [];
@@ -257,7 +217,6 @@ extend MacroExpander {
                         type_node.value,
                         MacroExpander.var(&payload_variable),
                         payload_variable,
-                        expansion_strategy,
                         false
                     );
                     MacroExpander.emit_lit(&emit, ")");

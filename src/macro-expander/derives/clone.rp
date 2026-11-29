@@ -20,21 +20,10 @@ extend MacroExpander {
     fn derive_clone(self, &Program program, &DeclaredType declared_type, Span derive_span): void {
         match (declared_type) {
             DeclaredType::Struct(struct_declaration) {
-                let opt_function_based = self.generate_struct_clone(
-                    &program,
-                    struct_declaration,
-                    derive_span,
-                    ExpansionStrategy::FunctionBased
-                );
-                if (opt_function_based matches OptionFunctionDeclaration::Some(function)) {
-                    self.insert_function(&program, &function, &derive_span);
-                }
-
                 let opt_method_based = self.generate_struct_clone(
                     &program,
                     struct_declaration,
-                    derive_span,
-                    ExpansionStrategy::MethodBased
+                    derive_span
                 );
                 if (opt_method_based matches OptionFunctionDeclaration::Some(function)) {
                     let clone_method = TypeMethod {
@@ -52,21 +41,10 @@ extend MacroExpander {
                 }
             },
             DeclaredType::Enum(enum_declaration) {
-                let opt_function_based = self.generate_enum_clone(
-                    &program,
-                    enum_declaration,
-                    derive_span,
-                    ExpansionStrategy::FunctionBased
-                );
-                if (opt_function_based matches OptionFunctionDeclaration::Some(function)) {
-                    self.insert_function(&program, &function, &derive_span);
-                }
-
                 let opt_method_based = self.generate_enum_clone(
                     &program,
                     enum_declaration,
-                    derive_span,
-                    ExpansionStrategy::MethodBased
+                    derive_span
                 );
                 if (opt_method_based matches OptionFunctionDeclaration::Some(function)) {
                     let clone_method = TypeMethod {
@@ -180,8 +158,7 @@ extend MacroExpander {
         self,
         &Program program,
         StructDeclaration declaration,
-        Span derive_span,
-        ExpansionStrategy expansion_strategy
+        Span derive_span
     ): OptionFunctionDeclaration {
         let type_name = declaration.identifier.value;
         let variable_name = "self";
@@ -213,8 +190,7 @@ extend MacroExpander {
                 member.value.member_type.value,
                 type_name,
                 derive_span,
-                &counter,
-                expansion_strategy
+                &counter
             );
 
             for (let j = 0; j < clone_result.statements.size(); j += 1) {
@@ -253,8 +229,7 @@ extend MacroExpander {
         self,
         &Program program,
         EnumDeclaration declaration,
-        Span derive_span,
-        ExpansionStrategy expansion_strategy
+        Span derive_span
     ): OptionFunctionDeclaration {
         let enum_name = declaration.identifier.value;
         let variable_name = "self";
@@ -307,8 +282,7 @@ extend MacroExpander {
                         type_node.value,
                         enum_name,
                         derive_span,
-                        &counter,
-                        expansion_strategy
+                        &counter
                     );
                     let arm_stmts: StatementNode[] = [];
                     for (let j = 0; j < clone_result.statements.size(); j += 1) {
@@ -372,39 +346,17 @@ extend MacroExpander {
         Type ty,
         str parent_type,
         Span derive_span,
-        &i64 counter,
-        ExpansionStrategy expansion_strategy
+        &i64 counter
     ): CloneExpressionResult {
         match (ty) {
             Type::Vector(inner) {
-                return self.clone_vector(
-                    expression,
-                    inner,
-                    parent_type,
-                    derive_span,
-                    &counter,
-                    expansion_strategy
-                );
+                return self.clone_vector(expression, inner, parent_type, derive_span, &counter);
             },
-            Type::Unresolved(identifier) {
-                let empty: StatementNode[] = [];
-                match (expansion_strategy) {
-                    ExpansionStrategy::FunctionBased {
-                        return CloneExpressionResult {
-                            statements: empty,
-                            expression: MacroExpander.call_ref(
-                                &to_snake_case(identifier) + "_clone",
-                                &expression
-                            )
-                        };
-                    },
-                    ExpansionStrategy::MethodBased {
-                        return CloneExpressionResult {
-                            statements: empty,
-                            expression: MacroExpander.method_call_ref(&expression, &"clone")
-                        };
-                    }
-                }
+            Type::Unresolved {
+                return CloneExpressionResult {
+                    statements: [],
+                    expression: MacroExpander.method_call_ref(&expression, &"clone")
+                };
             },
             Type::Str {
                 # By-value string is deep-copied by language semantics when assigned;
@@ -425,8 +377,7 @@ extend MacroExpander {
         Type inner,
         str parent_type,
         Span derive_span,
-        &i64 counter,
-        ExpansionStrategy expansion_strategy
+        &i64 counter
     ): CloneExpressionResult {
         let n = counter;
         counter = n + 1;
@@ -460,14 +411,7 @@ extend MacroExpander {
 
         let loop_body: StatementNode[] = [];
         let elem = MacroExpander.index(&src, &index);
-        let cloned = self.clone_expression(
-            elem,
-            inner,
-            parent_type,
-            derive_span,
-            &counter,
-            expansion_strategy
-        );
+        let cloned = self.clone_expression(elem, inner, parent_type, derive_span, &counter);
 
         for (let j = 0; j < cloned.statements.size(); j += 1) {
             loop_body.push(cloned.statements[j]);

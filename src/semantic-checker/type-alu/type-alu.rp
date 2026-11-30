@@ -5,7 +5,7 @@ import "../semantic-helpers.rp";
 
 
 struct TypeALU {
-    fn check_numeric(Type t1, Type t2, str op_name, Span span): ResultType {
+    fn check_numeric(&Type t1, &Type t2, &str op_name, &Span span): ResultType {
         match (t1) {
             Type::I8 {
                 if (t2 matches Type::I8) {
@@ -68,7 +68,7 @@ struct TypeALU {
         ));
     }
 
-    fn add(Type t1, Type t2, Span span): ResultType {
+    fn add(&Type t1, &Type t2, &Span span): ResultType {
         match (t1) {
             Type::Str {
                 if (t2 matches Type::Str) {
@@ -89,26 +89,26 @@ struct TypeALU {
             rest {}
         }
 
-        return TypeALU.check_numeric(t1, t2, "addition", span);
+        return TypeALU.check_numeric(&t1, &t2, &"addition", &span);
     }
 
-    fn subtract(Type t1, Type t2, Span span): ResultType {
-        return TypeALU.check_numeric(t1, t2, "subtraction", span);
+    fn subtract(&Type t1, &Type t2, &Span span): ResultType {
+        return TypeALU.check_numeric(&t1, &t2, &"subtraction", &span);
     }
 
-    fn multiply(Type t1, Type t2, Span span): ResultType {
-        return TypeALU.check_numeric(t1, t2, "multiplication", span);
+    fn multiply(&Type t1, &Type t2, &Span span): ResultType {
+        return TypeALU.check_numeric(&t1, &t2, &"multiplication", &span);
     }
 
-    fn divide(Type t1, Type t2, Span span): ResultType {
-        return TypeALU.check_numeric(t1, t2, "division", span);
+    fn divide(&Type t1, &Type t2, &Span span): ResultType {
+        return TypeALU.check_numeric(&t1, &t2, &"division", &span);
     }
 
-    fn modulo(Type t1, Type t2, Span span): ResultType {
-        return TypeALU.check_numeric(t1, t2, "modulo", span);
+    fn modulo(&Type t1, &Type t2, &Span span): ResultType {
+        return TypeALU.check_numeric(&t1, &t2, &"modulo", &span);
     }
 
-    fn compare(Type t1, Type t2, Span span): ResultType {
+    fn compare(&Type t1, &Type t2, &Span span): ResultType {
         if (!t1.eq(&t2)) {
             return ResultType::Err(SemanticCheckerError.new(
                 ErrorSeverity::HIGH,
@@ -172,7 +172,7 @@ struct TypeALU {
         }
     }
 
-    fn logical(Type t1, Type t2, Span span): ResultType {
+    fn logical(&Type t1, &Type t2, &Span span): ResultType {
         if (t1 matches Type::Bool) {
             if (t2 matches Type::Bool) {
                 return ResultType::Ok(Type::Bool);
@@ -190,7 +190,7 @@ struct TypeALU {
         ));
     }
 
-    fn boolean_negation(Type t, Span span): ResultType {
+    fn boolean_negation(&Type t, &Span span): ResultType {
         if (t matches Type::Bool) {
             return ResultType::Ok(Type::Bool);
         }
@@ -202,7 +202,7 @@ struct TypeALU {
         ));
     }
 
-    fn arithmetic_negation(Type t, Span span): ResultType {
+    fn arithmetic_negation(&Type t, &Span span): ResultType {
         match (t) {
             Type::I8 {
                 return ResultType::Ok(Type::I8);
@@ -229,7 +229,7 @@ struct TypeALU {
         }
     }
 
-    fn is_int(Type t): bool {
+    fn is_int(&Type t): bool {
         match (t) {
             Type::I8 {
                 return true;
@@ -261,9 +261,9 @@ struct TypeALU {
         }
     }
 
-    fn cast(Type value, Type target, Span span): ResultType {
-        let value_int = TypeALU.is_int(value);
-        let target_int = TypeALU.is_int(target);
+    fn cast(&Type value, &Type target, &Span span): ResultType {
+        let value_int = TypeALU.is_int(&value);
+        let target_int = TypeALU.is_int(&target);
 
         if (value_int && target_int) {
             return ResultType::Ok(target);
@@ -338,7 +338,7 @@ struct TypeALU {
         ));
     }
 
-    fn is_numeric(Type t): bool {
+    fn is_numeric(&Type t): bool {
         match (t) {
             Type::I8 {
                 return true;

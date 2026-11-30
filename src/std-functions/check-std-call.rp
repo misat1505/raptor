@@ -7,11 +7,11 @@ import "./std-functions-mod.rp";
 
 extend SemanticChecker {
     fn check_std_call(
-        Type[] collected_arg_types,
-        Expression[] arg_expressions,
-        Span[] arg_spans,
-        StdFunction std_fn,
-        Span span
+        &Type[] collected_arg_types,
+        &Expression[] arg_expressions,
+        &Span[] arg_spans,
+        &StdFunction std_fn,
+        &Span span
     ): ResultType {
         # Arity for fixed signatures (custom checkers re-check arity themselves).
         if (std_fn.type_check_kind matches StdTypeCheckKind::None) {
@@ -37,7 +37,7 @@ extend SemanticChecker {
         }
         for (let i = 0; i < n; i += 1) {
             if (std_fn.passed_by[i] matches PassedBy::Reference) {
-                if (!SemanticChecker.is_valid_reference_expression(arg_expressions[i])) {
+                if (!SemanticChecker.is_valid_reference_expression(&arg_expressions[i])) {
                     return ResultType::Err(SemanticCheckerError.new(
                         ErrorSeverity::HIGH,
                         "Parameter "
@@ -51,19 +51,19 @@ extend SemanticChecker {
             }
         }
 
-        return StdTypeChecker.run_type_check(std_fn, collected_arg_types, span);
+        return StdTypeChecker.run_type_check(&std_fn, &collected_arg_types, &span);
     }
 
-    fn is_valid_reference_expression(Expression expression): bool {
+    fn is_valid_reference_expression(&Expression expression): bool {
         match (expression) {
             Expression::Variable {
                 return true;
             },
             Expression::Index(idx) {
-                return SemanticChecker.is_valid_reference_expression(idx.collection.value);
+                return SemanticChecker.is_valid_reference_expression(&idx.collection.value);
             },
             Expression::FieldAccess(fa) {
-                return SemanticChecker.is_valid_reference_expression(fa.instance.value);
+                return SemanticChecker.is_valid_reference_expression(&fa.instance.value);
             },
             rest {
                 return false;

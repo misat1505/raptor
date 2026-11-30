@@ -77,7 +77,7 @@ struct NameMangler {
         }
     }
 
-    fn mangle_method(self, &str type_name,& Type self_type, &TypeMethodNode method): void {
+    fn mangle_method(self, &str type_name, &Type self_type, &TypeMethodNode method): void {
         let parameters: ParameterNode[] = [];
 
         if (method.value.self_identifier matches OptionIdentifierNode::Some(ident_node)) {
@@ -94,7 +94,10 @@ struct NameMangler {
             parameters.push(method.value.parameters[j]);
         }
 
-        let mangled_name = NameMangler.mangle_method_name(&type_name, &method.value.identifier.value);
+        let mangled_name = NameMangler.mangle_method_name(
+            &type_name,
+            &method.value.identifier.value
+        );
 
         let function_declaration = FunctionDeclaration {
             identifier: IdentifierNode { value: mangled_name, span: Span.default() },

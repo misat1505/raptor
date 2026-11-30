@@ -32,7 +32,7 @@ struct FocusFilter {
         };
     }
 
-    fn accepts(self, str file): bool {
+    fn accepts(self, &str file): bool {
         if (self.focus.size() == 0 || file.size() == 0) {
             return true;
         }

@@ -77,7 +77,9 @@ extend Parser {
         }
 
         if (!found_variant_name) {
-            return ResultExpressionNode::Err(self.emit_error(&"Expected an identifier after '::'."));
+            return ResultExpressionNode::Err(self.emit_error(
+                &"Expected an identifier after '::'."
+            ));
         }
 
         let variant_value = OptionExpressionNode::None;

@@ -74,8 +74,8 @@ extend MacroExpander {
         }
 
         let reader = LazyStreamReader.new(
-            MacroExpander.prelude_source(),
-            OptionStr::Some("<prelude>")
+            &MacroExpander.prelude_source(),
+            &OptionStr::Some("<prelude>")
         );
         let lexer = Lexer.new(
             &reader,

@@ -50,8 +50,8 @@ extend Parser {
         }
 
         if (!found_identifier) {
-            return ResultOptionInterfaceDeclaration::Err(self.emit_error(&
-                "Couldn't create identifier while parsing interface declaration."
+            return ResultOptionInterfaceDeclaration::Err(self.emit_error(
+                &"Couldn't create identifier while parsing interface declaration."
             ));
         }
 

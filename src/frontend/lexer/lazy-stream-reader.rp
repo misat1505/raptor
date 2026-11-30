@@ -38,7 +38,7 @@ struct LazyStreamReader derives Debug {
         return self.current_position;
     }
 
-    fn new(str src, OptionStr filename): LazyStreamReader {
+    fn new(&str src, &OptionStr filename): LazyStreamReader {
         let chars = str_to_char_vector(&src);
         return LazyStreamReader {
             chars,

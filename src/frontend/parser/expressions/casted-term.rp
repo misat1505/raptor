@@ -52,8 +52,8 @@ extend Parser {
             ResultOptionTypeNode::Ok(option_type) {
                 match (option_type) {
                     OptionTypeNode::None {
-                        return ResultOptionExpressionNode::Err(self.emit_error(&
-                            "Couldn't parse type."
+                        return ResultOptionExpressionNode::Err(self.emit_error(
+                            &"Couldn't parse type."
                         ));
                     },
                     OptionTypeNode::Some(to_type) {

@@ -44,8 +44,8 @@ extend Parser {
         }
 
         if (!found_identifier) {
-            return ResultOptionStatementNode::Err(self.emit_error(&
-                "Couldn't create identifier while parsing variable declaration."
+            return ResultOptionStatementNode::Err(self.emit_error(
+                &"Couldn't create identifier while parsing variable declaration."
             ));
         }
 
@@ -63,8 +63,8 @@ extend Parser {
                 ResultOptionTypeNode::Ok(option_type) {
                     match (option_type) {
                         OptionTypeNode::None {
-                            return ResultOptionStatementNode::Err(self.emit_error(&
-                                "Couldn't create type while parsing let declaration."
+                            return ResultOptionStatementNode::Err(self.emit_error(
+                                &"Couldn't create type while parsing let declaration."
                             ));
                         },
                         OptionTypeNode::Some(t) {
@@ -86,8 +86,8 @@ extend Parser {
             ResultOptionExpressionNode::Ok(option_expr) {
                 match (option_expr) {
                     OptionExpressionNode::None {
-                        return ResultOptionStatementNode::Err(self.emit_error(&
-                            "Couldn't parse expression while parsing variable declaration."
+                        return ResultOptionStatementNode::Err(self.emit_error(
+                            &"Couldn't parse expression while parsing variable declaration."
                         ));
                     },
                     OptionExpressionNode::Some(value) {

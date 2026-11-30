@@ -72,7 +72,7 @@ struct Lexer derives Debug {
         }
     }
 
-    fn create_error(self, str message): LexerError {
+    fn create_error(self, &str message): LexerError {
         let start = self.position.clone();
         let end = self.src.position().clone();
 
@@ -257,7 +257,7 @@ struct Lexer derives Debug {
             }
         }
 
-        return ResultOptionToken::Err(self.create_error("Unexpected token"));
+        return ResultOptionToken::Err(self.create_error(&"Unexpected token"));
     }
 
     fn skip_whitespaces(self): void {
@@ -316,64 +316,64 @@ struct Lexer derives Debug {
         if (current_char == '+') {
             return ResultOptionToken::Ok(OptionToken::Some(self.extend_to_next(
                 '=',
-                TokenCategory::Plus,
-                TokenCategory::PlusEquals
+                &TokenCategory::Plus,
+                &TokenCategory::PlusEquals
             )));
         } else if (current_char == '-') {
             return ResultOptionToken::Ok(OptionToken::Some(self.extend_minus()));
         } else if (current_char == '*') {
             return ResultOptionToken::Ok(OptionToken::Some(self.extend_to_next(
                 '=',
-                TokenCategory::Multiply,
-                TokenCategory::TimesEquals
+                &TokenCategory::Multiply,
+                &TokenCategory::TimesEquals
             )));
         } else if (current_char == '/') {
             return ResultOptionToken::Ok(OptionToken::Some(self.extend_to_next(
                 '=',
-                TokenCategory::Divide,
-                TokenCategory::DivideEquals
+                &TokenCategory::Divide,
+                &TokenCategory::DivideEquals
             )));
         } else if (current_char == '%') {
             return ResultOptionToken::Ok(OptionToken::Some(self.extend_to_next(
                 '=',
-                TokenCategory::Modulo,
-                TokenCategory::ModuloEquals
+                &TokenCategory::Modulo,
+                &TokenCategory::ModuloEquals
             )));
         } else if (current_char == '<') {
             return ResultOptionToken::Ok(OptionToken::Some(self.extend_to_next(
                 '=',
-                TokenCategory::Less,
-                TokenCategory::LessOrEqual
+                &TokenCategory::Less,
+                &TokenCategory::LessOrEqual
             )));
         } else if (current_char == '>') {
             return ResultOptionToken::Ok(OptionToken::Some(self.extend_to_next(
                 '=',
-                TokenCategory::Greater,
-                TokenCategory::GreaterOrEqual
+                &TokenCategory::Greater,
+                &TokenCategory::GreaterOrEqual
             )));
         } else if (current_char == '!') {
             return ResultOptionToken::Ok(OptionToken::Some(self.extend_to_next(
                 '=',
-                TokenCategory::Negate,
-                TokenCategory::NotEqual
+                &TokenCategory::Negate,
+                &TokenCategory::NotEqual
             )));
         } else if (current_char == '=') {
             return ResultOptionToken::Ok(OptionToken::Some(self.extend_to_next(
                 '=',
-                TokenCategory::Assign,
-                TokenCategory::Equal
+                &TokenCategory::Assign,
+                &TokenCategory::Equal
             )));
         } else if (current_char == '&') {
             return ResultOptionToken::Ok(OptionToken::Some(self.extend_to_next(
                 '&',
-                TokenCategory::Reference,
-                TokenCategory::And
+                &TokenCategory::Reference,
+                &TokenCategory::And
             )));
         } else if (current_char == ':') {
             return ResultOptionToken::Ok(OptionToken::Some(self.extend_to_next(
                 ':',
-                TokenCategory::Colon,
-                TokenCategory::DoubleColon
+                &TokenCategory::Colon,
+                &TokenCategory::DoubleColon
             )));
         } else if (current_char == '|') {
             return ResultOptionToken::Ok(OptionToken::Some(self.extend_to_next_or_warning(
@@ -397,8 +397,8 @@ struct Lexer derives Debug {
     fn extend_to_next(
         self,
         char char_to_search,
-        TokenCategory not_found,
-        TokenCategory found
+        &TokenCategory not_found,
+        &TokenCategory found
     ): Token {
         let start = self.position.clone();
 
@@ -495,7 +495,7 @@ struct Lexer derives Debug {
 
             if (comment_chars.size() >= self.options.max_comment_length) {
                 return ResultOptionToken::Err(self.create_error(
-                    "Comment too long. Max comment length: "
+                    &"Comment too long. Max comment length: "
                         + self.options.max_comment_length as str
                 ));
             }
@@ -522,16 +522,16 @@ struct Lexer derives Debug {
         let next_char = self.src.next();
 
         if (next_char == (39 as u8) as char) {
-            return ResultOptionToken::Err(self.create_error("Empty char literal"));
+            return ResultOptionToken::Err(self.create_error(&"Empty char literal"));
         }
 
         if (next_char == '\n') {
-            return ResultOptionToken::Err(self.create_error("Unexpected newline in char literal"));
+            return ResultOptionToken::Err(self.create_error(&"Unexpected newline in char literal"));
         }
 
         if (next_char == (3 as u8) as char) {
             return ResultOptionToken::Err(self.create_error(
-                "Unexpected end of file in char literal"
+                &"Unexpected end of file in char literal"
             ));
         }
 
@@ -543,7 +543,7 @@ struct Lexer derives Debug {
 
             if (escaped == '\0' && escaped_char != '0') {
                 return ResultOptionToken::Err(self.create_error(
-                    "Invalid escape symbol detected '\\" + escaped_char + "'"
+                    &"Invalid escape symbol detected '\\" + escaped_char + "'"
                 ));
             }
 
@@ -554,7 +554,7 @@ struct Lexer derives Debug {
 
         if (closing_char != (39 as u8) as char) {
             return ResultOptionToken::Err(self.create_error(
-                "Char literal must contain exactly one character"
+                &"Char literal must contain exactly one character"
             ));
         }
 
@@ -623,7 +623,7 @@ struct Lexer derives Debug {
                     string_chars.push(next_char);
                 }
             } else if (current == '\n') {
-                return ResultOptionToken::Err(self.create_error("Unexpected newline in string"));
+                return ResultOptionToken::Err(self.create_error(&"Unexpected newline in string"));
             } else if (current == (3 as u8) as char) {
                 let end = self.src.position().clone();
 
@@ -702,7 +702,7 @@ struct Lexer derives Debug {
             let next_char = self.src.next();
 
             if (next_char.is_digit()) {
-                return ResultOptionToken::Err(self.create_error("Cannot prefix number with 0's."));
+                return ResultOptionToken::Err(self.create_error(&"Cannot prefix number with 0's."));
             }
         }
 
@@ -756,13 +756,13 @@ struct Lexer derives Debug {
 
                 if (total > 922337203685477580) {
                     return ResultI64Array::Err(self.create_error(
-                        "Overflow occurred while parsing integer"
+                        &"Overflow occurred while parsing integer"
                     ));
                 }
 
                 if (total == 922337203685477580 && digit > 7) {
                     return ResultI64Array::Err(self.create_error(
-                        "Overflow occurred while parsing integer"
+                        &"Overflow occurred while parsing integer"
                     ));
                 }
 
@@ -777,7 +777,7 @@ struct Lexer derives Debug {
 
                 if (!next_char.is_digit()) {
                     return ResultI64Array::Err(self.create_error(
-                        "Digit separator ' must be placed between two digits"
+                        &"Digit separator ' must be placed between two digits"
                     ));
                 }
 
@@ -822,7 +822,7 @@ struct Lexer derives Debug {
         while (Lexer.char_is_still_identifier(current_char)) {
             if (identifier_chars.size() >= self.options.max_identifier_length) {
                 return ResultOptionToken::Err(self.create_error(
-                    "Identifier name too long. Max identifier length: "
+                    &"Identifier name too long. Max identifier length: "
                         + self.options.max_identifier_length as str
                 ));
             }
@@ -838,7 +838,7 @@ struct Lexer derives Debug {
 
         let span = Span { start, end };
 
-        let category = Lexer.keyword_category(created_string);
+        let category = Lexer.keyword_category(&created_string);
 
         match (category) {
             OptionTokenCategory::Some(value) {
@@ -858,7 +858,7 @@ struct Lexer derives Debug {
         }
     }
 
-    fn keyword_category(str value): OptionTokenCategory {
+    fn keyword_category(&str value): OptionTokenCategory {
         let length = value.size();
         if (length < 2 || length > 10) {
             return OptionTokenCategory::None;

@@ -44,8 +44,8 @@ extend Parser {
         }
 
         if (!found_literal) {
-            return ResultOptionStatementNode::Err(self.emit_error(&
-                "Couldn't create literal while parsing import declaration."
+            return ResultOptionStatementNode::Err(self.emit_error(
+                &"Couldn't create literal while parsing import declaration."
             ));
         }
 
@@ -53,8 +53,8 @@ extend Parser {
         if (import_literal.value matches Literal::String(path)) {
             import_path = path;
         } else {
-            return ResultOptionStatementNode::Err(self.emit_error(&
-                "Import path must be a string literal."
+            return ResultOptionStatementNode::Err(self.emit_error(
+                &"Import path must be a string literal."
             ));
         }
 

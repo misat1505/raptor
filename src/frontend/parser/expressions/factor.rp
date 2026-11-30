@@ -33,8 +33,8 @@ extend Parser {
                         ResultOptionExpressionNode::Ok(option_expression) {
                             match (option_expression) {
                                 OptionExpressionNode::None {
-                                    return ResultOptionExpressionNode::Err(self.emit_error(&
-                                        "Couldn't create expression while parsing nested expression."
+                                    return ResultOptionExpressionNode::Err(self.emit_error(
+                                        &"Couldn't create expression while parsing nested expression."
                                     ));
                                 },
                                 OptionExpressionNode::Some(nested_expression) {

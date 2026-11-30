@@ -66,8 +66,8 @@ extend Parser {
                 ResultOptionSignatureParameterNode::Ok(option_next) {
                     match (option_next) {
                         OptionSignatureParameterNode::None {
-                            return ResultSignatureParameterNodeVec::Err(self.emit_error(&
-                                "Couldn't create signature parameter while parsing signature parameters."
+                            return ResultSignatureParameterNodeVec::Err(self.emit_error(
+                                &"Couldn't create signature parameter while parsing signature parameters."
                             ));
                         },
                         OptionSignatureParameterNode::Some(next) {

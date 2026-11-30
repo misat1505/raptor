@@ -82,8 +82,8 @@ extend Parser {
             }
 
             if (!found_right) {
-                return ResultOptionExpressionNode::Err(self.emit_error(&
-                    "Couldn't create casted term while parsing multiplicative term."
+                return ResultOptionExpressionNode::Err(self.emit_error(
+                    &"Couldn't create casted term while parsing multiplicative term."
                 ));
             }
         }

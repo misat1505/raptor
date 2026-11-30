@@ -86,8 +86,8 @@ extend Parser {
         }
 
         if (!found_right) {
-            return ResultOptionExpressionNode::Err(self.emit_error(&
-                "Couldn't create additive term while parsing relation term."
+            return ResultOptionExpressionNode::Err(self.emit_error(
+                &"Couldn't create additive term while parsing relation term."
             ));
         }
 
@@ -121,8 +121,8 @@ extend Parser {
         }
 
         if (!matched_operator) {
-            return ResultOptionExpressionNode::Err(self.emit_error(&
-                "Couldn't create additive term while parsing relation term."
+            return ResultOptionExpressionNode::Err(self.emit_error(
+                &"Couldn't create additive term while parsing relation term."
             ));
         }
 

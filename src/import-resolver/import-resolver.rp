@@ -332,7 +332,7 @@ struct ImportResolver {
             }
             source = read_file(path);
         }
-        let src = LazyStreamReader.new(source, OptionStr::Some(path));
+        let src = LazyStreamReader.new(&source, &OptionStr::Some(path));
 
         let options = LexerOptions {
             max_comment_length: self.lexer_options.max_comment_length,

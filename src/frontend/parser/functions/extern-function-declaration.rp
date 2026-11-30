@@ -48,8 +48,8 @@ extend Parser {
         }
 
         if (!found_identifier) {
-            return ResultOptionExternFunctionDeclarationNode::Err(self.emit_error(&
-                "Couldn't create identifier while parsing extern function declaration."
+            return ResultOptionExternFunctionDeclarationNode::Err(self.emit_error(
+                &"Couldn't create identifier while parsing extern function declaration."
             ));
         }
 
@@ -102,8 +102,8 @@ extend Parser {
                         ResultOptionIdentifierNode::Ok(option_alias) {
                             match (option_alias) {
                                 OptionIdentifierNode::None {
-                                    return ResultOptionExternFunctionDeclarationNode::Err(self.emit_error(&
-                                        "Expected identifier after 'as' in extern function declaration."
+                                    return ResultOptionExternFunctionDeclarationNode::Err(self.emit_error(
+                                        &"Expected identifier after 'as' in extern function declaration."
                                     ));
                                 },
                                 OptionIdentifierNode::Some(alias_identifier) {

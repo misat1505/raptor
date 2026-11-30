@@ -65,8 +65,8 @@ extend Parser {
         }
 
         if (!found_condition) {
-            return ResultOptionStatementNode::Err(self.emit_error(&
-                "Couldn't create expression while parsing while statement."
+            return ResultOptionStatementNode::Err(self.emit_error(
+                &"Couldn't create expression while parsing while statement."
             ));
         }
 
@@ -88,8 +88,8 @@ extend Parser {
             ResultOptionBlockNode::Ok(option_block) {
                 match (option_block) {
                     OptionBlockNode::None {
-                        return ResultOptionStatementNode::Err(self.emit_error(&
-                            "Couldn't create statement block while parsing while statement."
+                        return ResultOptionStatementNode::Err(self.emit_error(
+                            &"Couldn't create statement block while parsing while statement."
                         ));
                     },
                     OptionBlockNode::Some(block) {
@@ -148,8 +148,8 @@ extend Parser {
         }
 
         if (!found_arm) {
-            return ResultOptionStatementNode::Err(self.emit_error(&
-                "Couldn't create match arm while parsing while-matches statement."
+            return ResultOptionStatementNode::Err(self.emit_error(
+                &"Couldn't create match arm while parsing while-matches statement."
             ));
         }
 
@@ -173,8 +173,8 @@ extend Parser {
         }
 
         if (!found_body) {
-            return ResultOptionStatementNode::Err(self.emit_error(&
-                "Couldn't create statement block while parsing while-matches statement."
+            return ResultOptionStatementNode::Err(self.emit_error(
+                &"Couldn't create statement block while parsing while-matches statement."
             ));
         }
 

@@ -230,13 +230,10 @@ struct LLVMIRCodegen {
     }
 
     fn char_to_str(self, str value): str {
-        let buf = self.alloc_bytes("2", "null");
+        let buf = self.alloc_str("1");
         let byte = self.ir.tmp();
         self.ir.emit("  " + byte + " = trunc i32 " + value + " to i8");
-        self.ir.emit("  store i8 " + byte + ", ptr " + buf);
-        let nul_p = self.ir.tmp();
-        self.ir.emit("  " + nul_p + " = getelementptr i8, ptr " + buf + ", i64 1");
-        self.ir.emit("  store i8 0, ptr " + nul_p);
+        self.ir.emit("  store i8 " + byte + ", ptr " + self.str_data(buf));
         return buf;
     }
 
@@ -247,24 +244,27 @@ struct LLVMIRCodegen {
         if (ty == "i1") {
             return self.bool_to_str(value);
         }
-        let buf = self.alloc_bytes("64", "null");
+        let buf = self.alloc_bytes("72", "null");
+        let bufd = self.str_data(buf);
         if (ty == "double") {
             let dfmt = self.ir.cstr_global("%g");
             let dfp = self.ir.tmp();
             self.ir.emit(
                 "  " + dfp + " = getelementptr inbounds [3 x i8], ptr " + dfmt + ", i64 0, i64 0"
             );
+            let dw = self.ir.tmp();
             self.ir.emit(
                 "  "
-                    + self.ir.tmp()
+                    + dw
                     + " = call i32 (ptr, i64, ptr, ...) @snprintf(ptr "
-                    + buf
+                    + bufd
                     + ", i64 64, ptr "
                     + dfp
                     + ", double "
                     + value
                     + ")"
             );
+            self.str_set_len_i32(buf, dw);
             return buf;
         }
         let fmt = self.ir.cstr_global("%lld");
@@ -298,17 +298,19 @@ struct LLVMIRCodegen {
             v = e;
         }
 
+        let iw = self.ir.tmp();
         self.ir.emit(
             "  "
-                + self.ir.tmp()
+                + iw
                 + " = call i32 (ptr, i64, ptr, ...) @snprintf(ptr "
-                + buf
+                + bufd
                 + ", i64 64, ptr "
                 + fp
                 + ", i64 "
                 + v
                 + ")"
         );
+        self.str_set_len_i32(buf, iw);
         return buf;
     }
 
@@ -341,6 +343,40 @@ struct LLVMIRCodegen {
         return p;
     }
 
+    fn str_data(self, str p): str {
+        let d = self.ir.tmp();
+        self.ir.emit("  " + d + " = getelementptr i8, ptr " + p + ", i64 8");
+        return d;
+    }
+
+    fn str_size(self, str p): str {
+        let n = self.ir.tmp();
+        self.ir.emit("  " + n + " = load i64, ptr " + p);
+        return n;
+    }
+
+    fn alloc_str(self, str len): str {
+        let total = self.ir.tmp();
+        self.ir.emit("  " + total + " = add i64 " + len + ", 9");
+        let p = self.alloc_bytes(total, "null");
+        self.str_finish(p, len);
+        return p;
+    }
+
+    fn str_finish(self, str p, str len): void {
+        self.ir.emit("  store i64 " + len + ", ptr " + p);
+        let d = self.str_data(p);
+        let e = self.ir.tmp();
+        self.ir.emit("  " + e + " = getelementptr i8, ptr " + d + ", i64 " + len);
+        self.ir.emit("  store i8 0, ptr " + e);
+    }
+
+    fn str_set_len_i32(self, str p, str w): void {
+        let w64 = self.ir.tmp();
+        self.ir.emit("  " + w64 + " = sext i32 " + w + " to i64");
+        self.ir.emit("  store i64 " + w64 + ", ptr " + p);
+    }
+
     fn str_literal(self, str text): str {
         let n = text.size() + 1;
         let tmp = self.ir.tmp();
@@ -356,15 +392,15 @@ struct LLVMIRCodegen {
                     + ", i32 0, i32 2"
             );
         } else {
-            let g = self.ir.cstr_global(text);
+            let g = self.ir.plain_str_global(text);
             self.ir.emit(
                 "  "
                     + tmp
-                    + " = getelementptr inbounds ["
+                    + " = getelementptr inbounds { i64, ["
                     + n as str
-                    + " x i8], ptr "
+                    + " x i8] }, ptr "
                     + g
-                    + ", i64 0, i64 0"
+                    + ", i32 0, i32 0"
             );
         }
         return tmp;

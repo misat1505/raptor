@@ -18,6 +18,7 @@ extend IrBuilder {
         self.emit("declare double @atof(ptr)");
         self.emit("declare ptr @realloc(ptr, i64)");
         self.emit("declare ptr @memcpy(ptr, ptr, i64)");
+        self.emit("declare i32 @memcmp(ptr, ptr, i64)");
         self.emit("declare i32 @usleep(i32)");
         self.emit("declare void @exit(i32)");
         self.emit("declare ptr @fopen(ptr, ptr)");
@@ -40,6 +41,7 @@ extend IrBuilder {
         self.emit("declare i32 @inet_addr(ptr)");
         self.emit("declare ptr @fgets(ptr, i32, ptr)");
         self.emit("@stdin = external global ptr");
+        self.emit("@stdout = external global ptr");
         self.emit("@stderr = external global ptr");
         self.emit("");
 
@@ -79,6 +81,3 @@ extend IrBuilder {
         }
     }
 };
-
-# llvm.{s,u}{add,sub,mul}.with.overflow.iN - only needed when an overflow
-# policy other than `ignore` is active.

@@ -121,6 +121,7 @@ extend LLVMIRCodegen {
             "atof",
             "realloc",
             "memcpy",
+            "memcmp",
             "usleep",
             "exit",
             "fopen",
@@ -170,8 +171,3 @@ extend LLVMIRCodegen {
         self.ir.emit("declare " + ret + " @" + link_name + "(" + params_ir + ")");
     }
 };
-
-# `&i64 x`, `&bool x`, ... : a by-reference primitive is passed as the address
-# of the caller's variable so the callee can modify it. Heap-managed types
-# (str, vectors, structs, enums) are already pointers and are unchanged.
-# Functions libc-decls.rp already declares: declaring them again is an LLVM error.

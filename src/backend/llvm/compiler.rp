@@ -26,6 +26,7 @@ extend LLVMIRCodegen {
         if (self.arc) {
             self.ir.emit_arc_runtime();
         }
+        self.ir.emit_str_runtime(self.arc);
 
         for (let i = 0; i < program.extern_functions.size(); i += 1) {
             self.compile_extern(program.extern_functions[i]);

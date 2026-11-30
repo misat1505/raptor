@@ -353,7 +353,8 @@ extend LLVMIRCodegen {
     }
 
     fn int_to_str(self, str v64, bool signed): str {
-        let buf = self.alloc_bytes("32", "null");
+        let buf = self.alloc_bytes("40", "null");
+        let bufd = self.str_data(buf);
         let fmt = "%llu";
         if (signed) {
             fmt = "%lld";
@@ -363,38 +364,43 @@ extend LLVMIRCodegen {
         self.ir.emit(
             "  " + fp + " = getelementptr inbounds [5 x i8], ptr " + fg + ", i64 0, i64 0"
         );
+        let w = self.ir.tmp();
         self.ir.emit(
             "  "
-                + self.ir.tmp()
+                + w
                 + " = call i32 (ptr, i64, ptr, ...) @snprintf(ptr "
-                + buf
+                + bufd
                 + ", i64 32, ptr "
                 + fp
                 + ", i64 "
                 + v64
                 + ")"
         );
+        self.str_set_len_i32(buf, w);
         return buf;
     }
 
     fn f64_to_str(self, str v): str {
-        let buf = self.alloc_bytes("32", "null");
+        let buf = self.alloc_bytes("40", "null");
+        let bufd = self.str_data(buf);
         let fg = self.ir.cstr_global("%g");
         let fp = self.ir.tmp();
         self.ir.emit(
             "  " + fp + " = getelementptr inbounds [3 x i8], ptr " + fg + ", i64 0, i64 0"
         );
+        let w = self.ir.tmp();
         self.ir.emit(
             "  "
-                + self.ir.tmp()
+                + w
                 + " = call i32 (ptr, i64, ptr, ...) @snprintf(ptr "
-                + buf
+                + bufd
                 + ", i64 32, ptr "
                 + fp
                 + ", double "
                 + v
                 + ")"
         );
+        self.str_set_len_i32(buf, w);
         return buf;
     }
 
@@ -540,13 +546,12 @@ extend LLVMIRCodegen {
         if (from_rty == "str") {
             if (to_rty == "f64") {
                 let r = self.ir.tmp();
-                self.ir.emit("  " + r + " = call double @atof(ptr " + val + ")");
+                self.ir.emit("  " + r + " = call double @atof(ptr " + self.str_data(val) + ")");
                 self.set_last(r, "double");
                 return;
             }
             if (to_rty == "bool") {
-                let len = self.ir.tmp();
-                self.ir.emit("  " + len + " = call i64 @strlen(ptr " + val + ")");
+                let len = self.str_size(val);
                 let r = self.ir.tmp();
                 self.ir.emit("  " + r + " = icmp ne i64 " + len + ", 0");
                 self.set_last(r, "i1");
@@ -554,7 +559,7 @@ extend LLVMIRCodegen {
             }
             if (tty != "") {
                 let parsed = self.ir.tmp();
-                self.ir.emit("  " + parsed + " = call i64 @atoll(ptr " + val + ")");
+                self.ir.emit("  " + parsed + " = call i64 @atoll(ptr " + self.str_data(val) + ")");
                 self.set_last(self.resize_int(parsed, "i64", tty, true), tty);
                 return;
             }
@@ -665,9 +670,9 @@ extend LLVMIRCodegen {
         }
         self.extra_fn_names.push(name);
 
-        let alloc = "call ptr @malloc(i64 %total)";
+        let alloc = "call ptr @malloc(i64 %total8)";
         if (self.arc) {
-            alloc = "call ptr @rt_alloc(i64 %total, ptr null)";
+            alloc = "call ptr @rt_alloc(i64 %total8, ptr null)";
         }
         let is_str = elem == "str";
         let inner_elem = LLVMIRCodegen.llvm_rty_element(elem);
@@ -699,7 +704,7 @@ extend LLVMIRCodegen {
             lines.push("  %s1 = getelementptr ptr, ptr %data, i64 %i1");
             lines.push("  %sp1 = load ptr, ptr %s1");
             lines.push("  %tmp1 = call ptr " + inner_fn + "(ptr %sp1)");
-            lines.push("  %sl1 = call i64 @strlen(ptr %tmp1)");
+            lines.push("  %sl1 = load i64, ptr %tmp1");
             if (self.arc) {
                 lines.push("  call void @rt_release(ptr %tmp1)");
             }
@@ -707,7 +712,7 @@ extend LLVMIRCodegen {
         } else if (is_str) {
             lines.push("  %s1 = getelementptr ptr, ptr %data, i64 %i1");
             lines.push("  %sp1 = load ptr, ptr %s1");
-            lines.push("  %sl1 = call i64 @strlen(ptr %sp1)");
+            lines.push("  %sl1 = load i64, ptr %sp1");
             lines.push("  %es = add i64 %sl1, 4");
         } else {
             lines.push("  %es = add i64 0, 28");
@@ -720,7 +725,9 @@ extend LLVMIRCodegen {
         lines.push("  br label %c1");
         lines.push("alloc:");
         lines.push("  %total = load i64, ptr %szp");
-        lines.push("  %buf = " + alloc);
+        lines.push("  %total8 = add i64 %total, 8");
+        lines.push("  %base = " + alloc);
+        lines.push("  %buf = getelementptr i8, ptr %base, i64 8");
         lines.push("  store i8 91, ptr %buf");
         lines.push("  %posp = alloca i64");
         lines.push("  store i64 1, ptr %posp");
@@ -750,9 +757,10 @@ extend LLVMIRCodegen {
         if (is_vec) {
             lines.push("  %vp = load ptr, ptr %slot");
             lines.push("  %vs = call ptr " + inner_fn + "(ptr %vp)");
+            lines.push("  %vsd = getelementptr i8, ptr %vs, i64 8");
             lines.push(self.vstr_cstr("%s", "%fmt"));
             lines.push(
-                "  %w = call i32 (ptr, i64, ptr, ...) @snprintf(ptr %dst, i64 %cap, ptr %fmt, ptr %vs)"
+                "  %w = call i32 (ptr, i64, ptr, ...) @snprintf(ptr %dst, i64 %cap, ptr %fmt, ptr %vsd)"
             );
             if (self.arc) {
                 lines.push("  call void @rt_release(ptr %vs)");
@@ -760,9 +768,10 @@ extend LLVMIRCodegen {
             call = "";
         } else if (is_str) {
             lines.push("  %ep = load ptr, ptr %slot");
+            lines.push("  %epd = getelementptr i8, ptr %ep, i64 8");
             lines.push(self.vstr_cstr("\"%s\"", "%fmt"));
             call =
-                "  %w = call i32 (ptr, i64, ptr, ...) @snprintf(ptr %dst, i64 %cap, ptr %fmt, ptr %ep)";
+                "  %w = call i32 (ptr, i64, ptr, ...) @snprintf(ptr %dst, i64 %cap, ptr %fmt, ptr %epd)";
         } else {
             lines.push("  %raw = load i64, ptr %slot");
             if (elem == "f64") {
@@ -817,7 +826,9 @@ extend LLVMIRCodegen {
         lines.push("  store i8 93, ptr %e0");
         lines.push("  %e1 = getelementptr i8, ptr %e0, i64 1");
         lines.push("  store i8 0, ptr %e1");
-        lines.push("  ret ptr %buf");
+        lines.push("  %fl = add i64 %endp, 1");
+        lines.push("  store i64 %fl, ptr %base");
+        lines.push("  ret ptr %base");
         lines.push("}");
         lines.push("");
 
@@ -845,8 +856,12 @@ extend LLVMIRCodegen {
                     && (self.expr_is_str(left) || self.expr_is_str(right))
             ) {
                 let cmp = self.ir.tmp();
-                self.ir.emit("  " + cmp + " = call i32 @strcmp(ptr " + lv + ", ptr " + rv + ")");
-                self.ir.emit("  " + result + " = icmp " + pred + " i32 " + cmp + ", 0");
+                self.ir.emit("  " + cmp + " = call i1 @rt_str_eq(ptr " + lv + ", ptr " + rv + ")");
+                if (pred == "eq") {
+                    self.ir.emit("  " + result + " = and i1 " + cmp + ", true");
+                } else {
+                    self.ir.emit("  " + result + " = xor i1 " + cmp + ", true");
+                }
                 if (!LLVMIRCodegen.expr_is_borrowed(left)) {
                     self.emit_release(lv);
                 }
@@ -1325,7 +1340,7 @@ extend LLVMIRCodegen {
     fn emit_bounds_check(self, str col, str idx, bool is_string, Span span): void {
         let len = self.ir.tmp();
         if (is_string) {
-            self.ir.emit("  " + len + " = call i64 @strlen(ptr " + col + ")");
+            self.ir.emit("  " + len + " = load i64, ptr " + col);
         } else {
             let lp = self.ir.tmp();
             self.ir.emit("  " + lp + " = getelementptr i8, ptr " + col + ", i64 16");
@@ -1358,7 +1373,9 @@ extend LLVMIRCodegen {
         # str[i]: the string is a raw byte buffer; yield the byte as a `char` (i32).
         if (self.expr_is_str(ix.collection)) {
             let byte_p = self.ir.tmp();
-            self.ir.emit("  " + byte_p + " = getelementptr i8, ptr " + col + ", i64 " + idx);
+            self.ir.emit(
+                "  " + byte_p + " = getelementptr i8, ptr " + self.str_data(col) + ", i64 " + idx
+            );
             let byte_v = self.ir.tmp();
             self.ir.emit("  " + byte_v + " = load i8, ptr " + byte_p);
             let wide = self.ir.tmp();
@@ -1517,23 +1534,33 @@ extend LLVMIRCodegen {
             if (at != "ptr") {
                 a = self.to_str_value(a, at);
             }
-            let fmt = self.ir.cstr_global("%s\n");
-            let fp = self.ir.tmp();
+
+            # fwrite(data, 1, size, stdout): the size is known, no strlen scan.
+            let out = self.ir.tmp();
+            self.ir.emit("  " + out + " = load ptr, ptr @stdout");
             self.ir.emit(
-                "  " + fp + " = getelementptr inbounds [4 x i8], ptr " + fmt + ", i64 0, i64 0"
+                "  "
+                    + self.ir.tmp()
+                    + " = call i64 @fwrite(ptr "
+                    + self.str_data(a)
+                    + ", i64 1, i64 "
+                    + self.str_size(a)
+                    + ", ptr "
+                    + out
+                    + ")"
             );
-            
-            let raw_str_data = self.ir.tmp();
+            let nl = self.ir.cstr_global("\n");
+            let nlp = self.ir.tmp();
             self.ir.emit(
-                "  " + raw_str_data + " = getelementptr i64, ptr " + a + ", i64 1"
+                "  " + nlp + " = getelementptr inbounds [2 x i8], ptr " + nl + ", i64 0, i64 0"
             );
             self.ir.emit(
                 "  "
                     + self.ir.tmp()
-                    + " = call i32 (ptr, ...) @printf(ptr "
-                    + fp
-                    + ", ptr "
-                    + raw_str_data
+                    + " = call i64 @fwrite(ptr "
+                    + nlp
+                    + ", i64 1, i64 1, ptr "
+                    + out
                     + ")"
             );
             self.ir.emit("  " + self.ir.tmp() + " = call i32 @fflush(ptr null)");
@@ -1548,18 +1575,17 @@ extend LLVMIRCodegen {
                 if (at != "ptr") {
                     a = self.to_str_value(a, at);
                 }
-                let fmt = self.ir.cstr_global("%s");
-                let fp = self.ir.tmp();
-                self.ir.emit(
-                    "  " + fp + " = getelementptr inbounds [3 x i8], ptr " + fmt + ", i64 0, i64 0"
-                );
+                let out = self.ir.tmp();
+                self.ir.emit("  " + out + " = load ptr, ptr @stdout");
                 self.ir.emit(
                     "  "
                         + self.ir.tmp()
-                        + " = call i32 (ptr, ...) @printf(ptr "
-                        + fp
+                        + " = call i64 @fwrite(ptr "
+                        + self.str_data(a)
+                        + ", i64 1, i64 "
+                        + self.str_size(a)
                         + ", ptr "
-                        + a
+                        + out
                         + ")"
                 );
                 self.ir.emit("  " + self.ir.tmp() + " = call i32 @fflush(ptr null)");
@@ -1570,22 +1596,31 @@ extend LLVMIRCodegen {
 
         if (name == "input") {
             # read up to 4095 chars from stdin via fgets
-            let buf = self.alloc_bytes("4096", "null");
+            let buf = self.alloc_bytes("4104", "null");
+            let bufd = self.str_data(buf);
             let stdin_p = self.ir.tmp();
             self.ir.emit("  " + stdin_p + " = load ptr, ptr @stdin");
+
+            # fgets leaves the buffer untouched on EOF: start from an empty string.
+            self.ir.emit("  store i8 0, ptr " + bufd);
             self.ir.emit(
                 "  "
                     + self.ir.tmp()
                     + " = call ptr @fgets(ptr "
-                    + buf
+                    + bufd
                     + ", i32 4096, ptr "
                     + stdin_p
                     + ")"
             );
 
-            # strip trailing newline if present
+            # fgets does not report how much it read: this is the one strlen `input` needs.
             let ln = self.ir.tmp();
-            self.ir.emit("  " + ln + " = call i64 @strlen(ptr " + buf + ")");
+            self.ir.emit("  " + ln + " = call i64 @strlen(ptr " + bufd + ")");
+            let final_len = self.ir.tmp();
+            self.allocas.push("  " + final_len + " = alloca i64");
+            self.ir.emit("  store i64 " + ln + ", ptr " + final_len);
+
+            # strip trailing newline if present
             let cmp = self.ir.tmp();
             self.ir.emit("  " + cmp + " = icmp ugt i64 " + ln + ", 0");
             let strip_l = self.ir.label("input.strip");
@@ -1595,7 +1630,7 @@ extend LLVMIRCodegen {
             let last_i = self.ir.tmp();
             self.ir.emit("  " + last_i + " = sub i64 " + ln + ", 1");
             let last_p = self.ir.tmp();
-            self.ir.emit("  " + last_p + " = getelementptr i8, ptr " + buf + ", i64 " + last_i);
+            self.ir.emit("  " + last_p + " = getelementptr i8, ptr " + bufd + ", i64 " + last_i);
             let last_c = self.ir.tmp();
             self.ir.emit("  " + last_c + " = load i8, ptr " + last_p);
             let is_nl = self.ir.tmp();
@@ -1604,8 +1639,12 @@ extend LLVMIRCodegen {
             self.ir.emit("  br i1 " + is_nl + ", label %" + do_l + ", label %" + done_l);
             self.ir.emit(do_l + ":");
             self.ir.emit("  store i8 0, ptr " + last_p);
+            self.ir.emit("  store i64 " + last_i + ", ptr " + final_len);
             self.ir.emit("  br label %" + done_l);
             self.ir.emit(done_l + ":");
+            let fl = self.ir.tmp();
+            self.ir.emit("  " + fl + " = load i64, ptr " + final_len);
+            self.ir.emit("  store i64 " + fl + ", ptr " + buf);
             self.set_last(buf, "ptr");
             return;
         }
@@ -1638,18 +1677,16 @@ extend LLVMIRCodegen {
             self.ir.emit("  " + cstr + " = load ptr, ptr " + slot);
             let ln = self.ir.tmp();
             self.ir.emit("  " + ln + " = call i64 @strlen(ptr " + cstr + ")");
-            let sz = self.ir.tmp();
-            self.ir.emit("  " + sz + " = add i64 " + ln + ", 1");
-            let buf = self.alloc_bytes(sz, "null");
+            let buf = self.alloc_str(ln);
             self.ir.emit(
                 "  "
                     + self.ir.tmp()
                     + " = call ptr @memcpy(ptr "
-                    + buf
+                    + self.str_data(buf)
                     + ", ptr "
                     + cstr
                     + ", i64 "
-                    + sz
+                    + ln
                     + ")"
             );
             self.vector_push_ptr(vec, buf);
@@ -1665,7 +1702,9 @@ extend LLVMIRCodegen {
         # ========== FILES ==========
         if (name == "exists_file") {
             let a = self.ir.tmp();
-            self.ir.emit("  " + a + " = call i32 @access(ptr " + arg_vals[0] + ", i32 0)");
+            self.ir.emit(
+                "  " + a + " = call i32 @access(ptr " + self.str_data(arg_vals[0]) + ", i32 0)"
+            );
             let ok = self.ir.tmp();
             self.ir.emit("  " + ok + " = icmp eq i32 " + a + ", 0");
             self.set_last(ok, "i1");
@@ -1673,7 +1712,9 @@ extend LLVMIRCodegen {
         }
 
         if (name == "delete_file") {
-            self.ir.emit("  " + self.ir.tmp() + " = call i32 @remove(ptr " + arg_vals[0] + ")");
+            self.ir.emit(
+                "  " + self.ir.tmp() + " = call i32 @remove(ptr " + self.str_data(arg_vals[0]) + ")"
+            );
             self.set_last("0", "i64");
             return;
         }
@@ -1686,7 +1727,13 @@ extend LLVMIRCodegen {
             );
             let fp = self.ir.tmp();
             self.ir.emit(
-                "  " + fp + " = call ptr @fopen(ptr " + arg_vals[0] + ", ptr " + mode_p + ")"
+                "  "
+                    + fp
+                    + " = call ptr @fopen(ptr "
+                    + self.str_data(arg_vals[0])
+                    + ", ptr "
+                    + mode_p
+                    + ")"
             );
             let is_null = self.ir.tmp();
             self.ir.emit("  " + is_null + " = icmp eq ptr " + fp + ", null");
@@ -1705,23 +1752,18 @@ extend LLVMIRCodegen {
             let sz = self.ir.tmp();
             self.ir.emit("  " + sz + " = call i64 @ftell(ptr " + fp + ")");
             self.ir.emit("  " + self.ir.tmp() + " = call i32 @fseek(ptr " + fp + ", i64 0, i32 0)");
-            let bufsz = self.ir.tmp();
-            self.ir.emit("  " + bufsz + " = add i64 " + sz + ", 1");
-            let buf = self.alloc_bytes(bufsz, "null");
+            let buf = self.alloc_str(sz);
             self.ir.emit(
                 "  "
                     + self.ir.tmp()
                     + " = call i64 @fread(ptr "
-                    + buf
+                    + self.str_data(buf)
                     + ", i64 1, i64 "
                     + sz
                     + ", ptr "
                     + fp
                     + ")"
             );
-            let nul_p = self.ir.tmp();
-            self.ir.emit("  " + nul_p + " = getelementptr i8, ptr " + buf + ", i64 " + sz);
-            self.ir.emit("  store i8 0, ptr " + nul_p);
             self.ir.emit("  " + self.ir.tmp() + " = call i32 @fclose(ptr " + fp + ")");
             self.ir.emit("  store ptr " + buf + ", ptr " + res_slot);
             self.ir.emit("  br label %" + end_l);
@@ -1751,7 +1793,13 @@ extend LLVMIRCodegen {
             );
             let fp = self.ir.tmp();
             self.ir.emit(
-                "  " + fp + " = call ptr @fopen(ptr " + arg_vals[0] + ", ptr " + mode_p + ")"
+                "  "
+                    + fp
+                    + " = call ptr @fopen(ptr "
+                    + self.str_data(arg_vals[0])
+                    + ", ptr "
+                    + mode_p
+                    + ")"
             );
             let is_null = self.ir.tmp();
             self.ir.emit("  " + is_null + " = icmp eq ptr " + fp + ", null");
@@ -1760,13 +1808,12 @@ extend LLVMIRCodegen {
             let end_l = self.ir.label("wf.end");
             self.ir.emit("  br i1 " + is_null + ", label %" + skip_l + ", label %" + do_l);
             self.ir.emit(do_l + ":");
-            let ln = self.ir.tmp();
-            self.ir.emit("  " + ln + " = call i64 @strlen(ptr " + arg_vals[1] + ")");
+            let ln = self.str_size(arg_vals[1]);
             self.ir.emit(
                 "  "
                     + self.ir.tmp()
                     + " = call i64 @fwrite(ptr "
-                    + arg_vals[1]
+                    + self.str_data(arg_vals[1])
                     + ", i64 1, i64 "
                     + ln
                     + ", ptr "
@@ -1971,17 +2018,14 @@ extend LLVMIRCodegen {
 
         # ========== STRINGS ==========
         if (name == "str_len") {
-            let r = self.ir.tmp();
-            self.ir.emit("  " + r + " = call i64 @strlen(ptr " + arg_vals[0] + ")");
-            self.set_last(r, "i64");
+            self.set_last(self.str_size(arg_vals[0]), "i64");
             return;
         }
 
         if (name == "str_to_char_vector") {
             # One allocation of len*8 bytes, then widen each byte into an i64 slot.
-            let s = arg_vals[0];
-            let len = self.ir.tmp();
-            self.ir.emit("  " + len + " = call i64 @strlen(ptr " + s + ")");
+            let len = self.str_size(arg_vals[0]);
+            let s = self.str_data(arg_vals[0]);
             let vec = self.vector_alloc_empty();
 
             let has = self.ir.tmp();
@@ -2050,9 +2094,8 @@ extend LLVMIRCodegen {
             let data = self.ir.tmp();
             self.ir.emit("  " + data + " = load ptr, ptr " + data_p);
 
-            let n1 = self.ir.tmp();
-            self.ir.emit("  " + n1 + " = add i64 " + len + ", 1");
-            let buf = self.alloc_bytes(n1, "null");
+            let buf = self.alloc_str(len);
+            let bufd = self.str_data(buf);
 
             let ip = self.ir.tmp();
             self.allocas.push("  " + ip + " = alloca i64");
@@ -2077,7 +2120,7 @@ extend LLVMIRCodegen {
             let b = self.ir.tmp();
             self.ir.emit("  " + b + " = trunc i64 " + raw + " to i8");
             let bp = self.ir.tmp();
-            self.ir.emit("  " + bp + " = getelementptr i8, ptr " + buf + ", i64 " + i);
+            self.ir.emit("  " + bp + " = getelementptr i8, ptr " + bufd + ", i64 " + i);
             self.ir.emit("  store i8 " + b + ", ptr " + bp);
             let inext = self.ir.tmp();
             self.ir.emit("  " + inext + " = add i64 " + i + ", 1");
@@ -2085,9 +2128,6 @@ extend LLVMIRCodegen {
             self.ir.emit("  br label %" + loop_l);
 
             self.ir.emit(done_l + ":");
-            let endp = self.ir.tmp();
-            self.ir.emit("  " + endp + " = getelementptr i8, ptr " + buf + ", i64 " + len);
-            self.ir.emit("  store i8 0, ptr " + endp);
             self.set_last(buf, "ptr");
             return;
         }
@@ -2260,15 +2300,14 @@ extend LLVMIRCodegen {
                     + loopback_g
                     + ", i64 0, i64 0"
             );
+            let host_d = self.str_data(arg_vals[0]);
             let cmp = self.ir.tmp();
-            self.ir.emit(
-                "  " + cmp + " = call i32 @strcmp(ptr " + arg_vals[0] + ", ptr " + lh_p + ")"
-            );
+            self.ir.emit("  " + cmp + " = call i32 @strcmp(ptr " + host_d + ", ptr " + lh_p + ")");
             let is_lh = self.ir.tmp();
             self.ir.emit("  " + is_lh + " = icmp eq i32 " + cmp + ", 0");
             let resolved = self.ir.tmp();
             self.ir.emit(
-                "  " + resolved + " = select i1 " + is_lh + ", ptr " + lb_p + ", ptr " + arg_vals[0]
+                "  " + resolved + " = select i1 " + is_lh + ", ptr " + lb_p + ", ptr " + host_d
             );
 
             let addr_be = self.ir.tmp();
@@ -2320,10 +2359,16 @@ extend LLVMIRCodegen {
             # recv do bufora 4096, NUL-terminate, zwróć jako str (char*)
             let fd32 = self.ir.tmp();
             self.ir.emit("  " + fd32 + " = trunc i64 " + arg_vals[0] + " to i32");
-            let buf = self.alloc_bytes("4096", "null");
+            let buf = self.alloc_bytes("4104", "null");
             let n = self.ir.tmp();
             self.ir.emit(
-                "  " + n + " = call i64 @recv(i32 " + fd32 + ", ptr " + buf + ", i64 4095, i32 0)"
+                "  "
+                    + n
+                    + " = call i64 @recv(i32 "
+                    + fd32
+                    + ", ptr "
+                    + self.str_data(buf)
+                    + ", i64 4095, i32 0)"
             );
 
             # jeśli n < 0 → traktuj jako 0 (pusty string)
@@ -2331,9 +2376,7 @@ extend LLVMIRCodegen {
             self.ir.emit("  " + n_neg + " = icmp slt i64 " + n + ", 0");
             let n_ok = self.ir.tmp();
             self.ir.emit("  " + n_ok + " = select i1 " + n_neg + ", i64 0, i64 " + n);
-            let end_p = self.ir.tmp();
-            self.ir.emit("  " + end_p + " = getelementptr i8, ptr " + buf + ", i64 " + n_ok);
-            self.ir.emit("  store i8 0, ptr " + end_p);
+            self.str_finish(buf, n_ok);
             self.set_last(buf, "ptr");
             return;
         }
@@ -2342,15 +2385,14 @@ extend LLVMIRCodegen {
             # send(fd, data, strlen(data), 0)
             let fd32 = self.ir.tmp();
             self.ir.emit("  " + fd32 + " = trunc i64 " + arg_vals[0] + " to i32");
-            let len = self.ir.tmp();
-            self.ir.emit("  " + len + " = call i64 @strlen(ptr " + arg_vals[1] + ")");
+            let len = self.str_size(arg_vals[1]);
             self.ir.emit(
                 "  "
                     + self.ir.tmp()
                     + " = call i64 @send(i32 "
                     + fd32
                     + ", ptr "
-                    + arg_vals[1]
+                    + self.str_data(arg_vals[1])
                     + ", i64 "
                     + len
                     + ", i32 0)"
@@ -2363,6 +2405,7 @@ extend LLVMIRCodegen {
         let ret_ty = "i64";
         let extern_str = false;
         let extern_link = "";
+        let extern_str_params: bool[] = [];
         for (let i = 0; i < self.program.functions.size(); i += 1) {
             if (self.program.functions[i].value.identifier.value == name) {
                 ret_ty = self.program.functions[i].value.return_type.value.to_llvm();
@@ -2380,6 +2423,15 @@ extend LLVMIRCodegen {
                 if (ef.return_type.value matches Type::Str) {
                     extern_str = true;
                 }
+                let fresh_params: bool[] = [];
+                extern_str_params = fresh_params;
+                for (let k = 0; k < ef.parameters.size(); k += 1) {
+                    let is_str_param = false;
+                    if (ef.parameters[k].value.parameter_type.value matches Type::Str) {
+                        is_str_param = true;
+                    }
+                    extern_str_params.push(is_str_param);
+                }
             }
         }
         let args_ir = "";
@@ -2387,7 +2439,14 @@ extend LLVMIRCodegen {
             if (i > 0) {
                 args_ir += ", ";
             }
-            args_ir += arg_tys[i] + " " + arg_vals[i];
+            let arg_v = arg_vals[i];
+            if (i < extern_str_params.size()) {
+                if (extern_str_params[i]) {
+                    # C expects a char*: hand over the bytes, not the size header.
+                    arg_v = self.str_data(arg_v);
+                }
+            }
+            args_ir += arg_tys[i] + " " + arg_v;
         }
         let link = name;
         if (!extern_link.is_empty()) {
@@ -2402,8 +2461,8 @@ extend LLVMIRCodegen {
         } else {
             let r = self.ir.tmp();
             self.ir.emit("  " + r + " = call " + ret_ty + " @" + link + "(" + args_ir + ")");
-            if (extern_str && self.arc) {
-                # C strings have no ARC header: copy into a managed string.
+            if (extern_str) {
+                # C strings have no size / ARC header: copy into a managed string.
                 let adopted = self.ir.tmp();
                 self.ir.emit("  " + adopted + " = call ptr @rt_adopt_cstr(ptr " + r + ")");
                 r = adopted;
@@ -2461,31 +2520,36 @@ extend LLVMIRCodegen {
                     } else {
                         rptr = self.to_str_value(rv, rt);
                     }
-                    let llen = self.ir.tmp();
-                    self.ir.emit("  " + llen + " = call i64 @strlen(ptr " + lptr + ")");
-                    let rlen = self.ir.tmp();
-                    self.ir.emit("  " + rlen + " = call i64 @strlen(ptr " + rptr + ")");
+                    let llen = self.str_size(lptr);
+                    let rlen = self.str_size(rptr);
                     let sum = self.ir.tmp();
                     self.ir.emit("  " + sum + " = add i64 " + llen + ", " + rlen);
-                    let size = self.ir.tmp();
-                    self.ir.emit("  " + size + " = add i64 " + sum + ", 1");
-                    let buf = self.alloc_bytes(size, "null");
+                    let buf = self.alloc_str(sum);
+                    let bufd = self.str_data(buf);
                     self.ir.emit(
                         "  "
                             + self.ir.tmp()
-                            + " = call ptr @strcpy(ptr "
-                            + buf
+                            + " = call ptr @memcpy(ptr "
+                            + bufd
                             + ", ptr "
-                            + lptr
+                            + self.str_data(lptr)
+                            + ", i64 "
+                            + llen
                             + ")"
+                    );
+                    let tail = self.ir.tmp();
+                    self.ir.emit(
+                        "  " + tail + " = getelementptr i8, ptr " + bufd + ", i64 " + llen
                     );
                     self.ir.emit(
                         "  "
                             + self.ir.tmp()
-                            + " = call ptr @strcat(ptr "
-                            + buf
+                            + " = call ptr @memcpy(ptr "
+                            + tail
                             + ", ptr "
-                            + rptr
+                            + self.str_data(rptr)
+                            + ", i64 "
+                            + rlen
                             + ")"
                     );
 
@@ -2679,31 +2743,3 @@ extend LLVMIRCodegen {
         self.set_last(r, "i1");
     }
 };
-
-# Integer-ish value (any width, ptr, i1) or double -> double.
-# integer opcode -> floating point opcode
-# Raptor type both operands of a binary operation are computed in ("" = unknown).
-# An integer literal adapts to the type of the other operand.
-# Final Raptor type of a numeric operation. `hint` comes from the AST; when it is
-# missing the operands' LLVM types decide (widest integer, or f64).
-# Slot storage (struct/enum payload): preserve f64 bits via bitcast
-# Numeric / cmp path: f64 via fptosi
-# Compiles `e` so the result is an owned reference (+1) that can be stored in a
-# slot: fresh values are moved in, borrowed ones (variable, field, element) are
-# retained first.
-# By-value argument of a user function: the callee gets its own copy (see
-# self.emit_copy_functions). Returns "" when no copy is needed.
-# Can every value of the source type be represented by the target type?
-# GEP to a plain C string constant.
-# Returns the name of the function formatting a vector with this element type,
-# generating it the first time.
-# "str[]" -> "str_v": names of the generated functions must be plain identifiers.
-# ---- Vector: { i64 rc, ptr data, i64 len, i64 cap } size 32 ----
-# ---- Struct: n fields as 8-byte slots + trailing rc ----
-# ---- Enum: { i64 rc, i64 tag, i64 payload } = 24 bytes ----
-# Best-effort static type of an expression, as a Raptor type name: "str", a
-# struct name, or "" when unknown. The backend only tracks LLVM types (`ptr`
-# for str, vectors, structs, ...), so indexing and field access need this to
-# know what a pointer actually points to.
-# `index` must be in [0, length): length is strlen() for strings and the length
-# slot for vectors. Always fatal, whatever the overflow policy.

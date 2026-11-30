@@ -8,9 +8,16 @@
 #       p -  8 : ptr drop       (void(ptr) releasing children, or null)
 #       p      : the object, laid out exactly as before
 #
-# Because the header is in front, a `str` is still a plain char* (libc keeps
-# working on it) and no field offset changes. retain / release are type
-# agnostic: all type knowledge lives in the per-type drop functions.
+# A `str` is such an object too. Its pointer addresses the `size` field:
+#
+#       p - 16 : i64 refcount
+#       p -  8 : ptr drop       (null)
+#       p      : i64 size       (bytes, without the terminator)
+#       p +  8 : bytes ... NUL  (so `p + 8` is a valid C string for libc / FFI)
+#
+# `size` makes `s[i]` bounds checks, `+`, `==`, copies and printing O(1) in the
+# length lookup: nothing has to run strlen. retain / release are type agnostic:
+# all type knowledge lives in the per-type drop functions.
 # ============================================================
 
 import "./ir-builder.rp";
@@ -100,15 +107,10 @@ extend LLVMIRCodegen {
             "nul:",
             "  ret ptr null",
             "cp:",
-            "  %original_length_ptr = getelementptr i64, ptr %s, i64 0",
-            "  %original_length = load i64, ptr %original_length_ptr",
-            "  %original_str_data = getelementptr i64, ptr %s, i64 1",
-            "  %data_size = add i64 %original_length, 1",
-            "  %sz = add i64 %data_size, 8",
+            "  %len = load i64, ptr %s",
+            "  %sz = add i64 %len, 9",
             "  %buf = " + self.copy_alloc("%sz", "null"),
-            "  store i64 %original_length, ptr %buf",
-            "  %data_ptr = getelementptr i64, ptr %buf, i64 1",
-            "  %r = call ptr @memcpy(ptr %data_ptr, ptr %original_str_data, i64 %data_size)",
+            "  %r = call ptr @memcpy(ptr %buf, ptr %s, i64 %sz)",
             "  ret ptr %buf",
             "}",
             "",
@@ -198,6 +200,3 @@ extend LLVMIRCodegen {
         }
     }
 };
-
-# ---- str ----
-# ---- vector: { elements_are_managed, data, len, cap } ----

@@ -215,7 +215,12 @@ extend LLVMIRCodegen {
                         self.emit_bounds_check(cur, i_val, true, index_expr.span);
                         let byte_p = self.ir.tmp();
                         self.ir.emit(
-                            "  " + byte_p + " = getelementptr i8, ptr " + cur + ", i64 " + i_val
+                            "  "
+                                + byte_p
+                                + " = getelementptr i8, ptr "
+                                + self.str_data(cur)
+                                + ", i64 "
+                                + i_val
                         );
                         let byte_v = self.resize_int(rval, rty, "i8", false);
                         self.ir.emit("  store i8 " + byte_v + ", ptr " + byte_p);
@@ -791,7 +796,3 @@ extend LLVMIRCodegen {
         }
     }
 };
-
-# LLVM requires a '.' in decimal double literals ("1e+20" is rejected).
-# Store value of (rval, rty) into alloca/slot of dst_ty.
-# Every statement releases the temporaries it created once it is done.

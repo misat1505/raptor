@@ -596,7 +596,7 @@ fn stage_imports(
 ): i64 {
     let t = now_ms();
     let resolver = ImportResolver.new(&lexer_options);
-    match (resolver.resolve(opts.path, &program)) {
+    match (resolver.resolve(&opts.path, &program)) {
         ResultProgram::Err(err) {
             eprintln(err.get_stderr_message());
             return 1;

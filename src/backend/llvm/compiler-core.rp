@@ -349,7 +349,7 @@ struct LLVMIRCodegen {
             self.ir.emit(
                 "  "
                     + tmp
-                    + " = getelementptr inbounds { i64, i64, ["
+                    + " = getelementptr inbounds { i64, i64, i64, ["
                     + n as str
                     + " x i8] }, ptr "
                     + g

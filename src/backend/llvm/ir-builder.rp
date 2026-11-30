@@ -78,9 +78,9 @@ struct IrBuilder {
         let n = value.size() + 1;
         self.emit_global(
             name
-                + " = private constant { i64, i64, ["
+                + " = private constant { i64, i64, i64, ["
                 + n as str
-                + " x i8] } { i64 -1, i64 0, ["
+                + " x i8] } { i64 -1, i64 0, i64 " + n as str + ", ["
                 + n as str
                 + " x i8] c\""
                 + IrBuilder.escape_cstr(value)

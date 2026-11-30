@@ -1522,13 +1522,18 @@ extend LLVMIRCodegen {
             self.ir.emit(
                 "  " + fp + " = getelementptr inbounds [4 x i8], ptr " + fmt + ", i64 0, i64 0"
             );
+            
+            let raw_str_data = self.ir.tmp();
+            self.ir.emit(
+                "  " + raw_str_data + " = getelementptr i64, ptr " + a + ", i64 1"
+            );
             self.ir.emit(
                 "  "
                     + self.ir.tmp()
                     + " = call i32 (ptr, ...) @printf(ptr "
                     + fp
                     + ", ptr "
-                    + a
+                    + raw_str_data
                     + ")"
             );
             self.ir.emit("  " + self.ir.tmp() + " = call i32 @fflush(ptr null)");

@@ -14,15 +14,15 @@ struct IrBuilder {
         return IrBuilder { header: [], lines: [], globals: [], tmp_id: 0, str_id: 0, label_id: 0 };
     }
 
-    fn emit_header(self, str line): void {
+    fn emit_header(self, &str line): void {
         self.header.push(line);
     }
 
-    fn emit(self, str line): void {
+    fn emit(self, &str line): void {
         self.lines.push(line);
     }
 
-    fn emit_global(self, str line): void {
+    fn emit_global(self, &str line): void {
         self.globals.push(line);
     }
 
@@ -32,13 +32,13 @@ struct IrBuilder {
         return name;
     }
 
-    fn label(self, str prefix): str {
+    fn label(self, &str prefix): str {
         let name = prefix + "." + self.label_id as str;
         self.label_id += 1;
         return name;
     }
 
-    fn escape_cstr(str value): str {
+    fn escape_cstr(&str value): str {
         let escaped = "";
         for (let i = 0; i < value.size(); i += 1) {
             let c = value[i];
@@ -57,27 +57,27 @@ struct IrBuilder {
         return escaped;
     }
 
-    fn cstr_global(self, str value): str {
+    fn cstr_global(self, &str value): str {
         let name = "@.str." + self.str_id as str;
         self.str_id += 1;
         let n = value.size() + 1;
         self.emit_global(
-            name
+            &name
                 + " = private unnamed_addr constant ["
                 + n as str
                 + " x i8] c\""
-                + IrBuilder.escape_cstr(value)
+                + IrBuilder.escape_cstr(&value)
                 + "\\00\""
         );
         return name;
     }
 
-    fn managed_str_global(self, str value): str {
+    fn managed_str_global(self, &str value): str {
         let name = "@.mstr." + self.str_id as str;
         self.str_id += 1;
         let n = value.size() + 1;
         self.emit_global(
-            name
+            &name
                 + " = private constant { i64, i64, i64, ["
                 + n as str
                 + " x i8] } { i64 -1, i64 0, i64 "
@@ -85,18 +85,18 @@ struct IrBuilder {
                 + ", ["
                 + n as str
                 + " x i8] c\""
-                + IrBuilder.escape_cstr(value)
+                + IrBuilder.escape_cstr(&value)
                 + "\\00\" }"
         );
         return name;
     }
 
-    fn plain_str_global(self, str value): str {
+    fn plain_str_global(self, &str value): str {
         let name = "@.pstr." + self.str_id as str;
         self.str_id += 1;
         let n = value.size() + 1;
         self.emit_global(
-            name
+            &name
                 + " = private constant { i64, ["
                 + n as str
                 + " x i8] } { i64 "
@@ -104,7 +104,7 @@ struct IrBuilder {
                 + ", ["
                 + n as str
                 + " x i8] c\""
-                + IrBuilder.escape_cstr(value)
+                + IrBuilder.escape_cstr(&value)
                 + "\\00\" }"
         );
         return name;
@@ -249,7 +249,7 @@ struct IrBuilder {
             ""
         ];
         for (let i = 0; i < rt.size(); i += 1) {
-            self.emit(rt[i]);
+            self.emit(&rt[i]);
         }
     }
 
@@ -303,7 +303,7 @@ struct IrBuilder {
             ""
         ];
         for (let i = 0; i < rt.size(); i += 1) {
-            self.emit(rt[i]);
+            self.emit(&rt[i]);
         }
     }
 };

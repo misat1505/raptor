@@ -33,65 +33,65 @@ extend LLVMIRCodegen {
         for (let t = 0; t < self.program.declared_types.size(); t += 1) {
             if (self.program.declared_types[t].value matches DeclaredType::Struct(sd)) {
                 let name = sd.identifier.value;
-                if (self.struct_drop_ref(name) != "null") {
-                    self.ir.emit("define void @drop.struct." + name + "(ptr %p) {");
-                    self.ir.emit("entry:");
+                if (self.struct_drop_ref(&name) != "null") {
+                    self.ir.emit(&"define void @drop.struct." + name + "(ptr %p) {");
+                    self.ir.emit(&"entry:");
                     for (let m = 0; m < sd.members.size(); m += 1) {
-                        if (self.type_is_managed(sd.members[m].value.member_type.value)) {
+                        if (self.type_is_managed(&sd.members[m].value.member_type.value)) {
                             self.ir.emit(
-                                "  %f"
+                                &"  %f"
                                     + m as str
                                     + ".p = getelementptr i8, ptr %p, i64 "
                                     + (m * 8) as str
                             );
                             self.ir.emit(
-                                "  %f" + m as str + " = load ptr, ptr %f" + m as str + ".p"
+                                &"  %f" + m as str + " = load ptr, ptr %f" + m as str + ".p"
                             );
-                            self.ir.emit("  call void @rt_release(ptr %f" + m as str + ")");
+                            self.ir.emit(&"  call void @rt_release(ptr %f" + m as str + ")");
                         }
                     }
-                    self.ir.emit("  ret void");
-                    self.ir.emit("}");
-                    self.ir.emit("");
+                    self.ir.emit(&"  ret void");
+                    self.ir.emit(&"}");
+                    self.ir.emit(&"");
                 }
             }
             if (self.program.declared_types[t].value matches DeclaredType::Enum(ed)) {
                 let name = ed.identifier.value;
-                if (self.enum_drop_ref(name) != "null") {
-                    self.ir.emit("define void @drop.enum." + name + "(ptr %p) {");
-                    self.ir.emit("entry:");
-                    self.ir.emit("  %tagp = getelementptr i8, ptr %p, i64 8");
-                    self.ir.emit("  %tag = load i64, ptr %tagp");
-                    self.ir.emit("  %payp = getelementptr i8, ptr %p, i64 16");
+                if (self.enum_drop_ref(&name) != "null") {
+                    self.ir.emit(&"define void @drop.enum." + name + "(ptr %p) {");
+                    self.ir.emit(&"entry:");
+                    self.ir.emit(&"  %tagp = getelementptr i8, ptr %p, i64 8");
+                    self.ir.emit(&"  %tag = load i64, ptr %tagp");
+                    self.ir.emit(&"  %payp = getelementptr i8, ptr %p, i64 16");
                     let cases = "";
                     for (let m = 0; m < ed.members.size(); m += 1) {
                         if (ed.members[m].value.member_type matches OptionTypeNode::Some(tn)) {
-                            if (self.type_is_managed(tn.value)) {
+                            if (self.type_is_managed(&tn.value)) {
                                 cases += " i64 " + m as str + ", label %v" + m as str;
                             }
                         }
                     }
-                    self.ir.emit("  switch i64 %tag, label %done [" + cases + " ]");
+                    self.ir.emit(&"  switch i64 %tag, label %done [" + cases + " ]");
                     for (let m = 0; m < ed.members.size(); m += 1) {
                         if (ed.members[m].value.member_type matches OptionTypeNode::Some(tn)) {
-                            if (self.type_is_managed(tn.value)) {
-                                self.ir.emit("v" + m as str + ":");
-                                self.ir.emit("  %pl" + m as str + " = load ptr, ptr %payp");
-                                self.ir.emit("  call void @rt_release(ptr %pl" + m as str + ")");
-                                self.ir.emit("  br label %done");
+                            if (self.type_is_managed(&tn.value)) {
+                                self.ir.emit(&"v" + m as str + ":");
+                                self.ir.emit(&"  %pl" + m as str + " = load ptr, ptr %payp");
+                                self.ir.emit(&"  call void @rt_release(ptr %pl" + m as str + ")");
+                                self.ir.emit(&"  br label %done");
                             }
                         }
                     }
-                    self.ir.emit("done:");
-                    self.ir.emit("  ret void");
-                    self.ir.emit("}");
-                    self.ir.emit("");
+                    self.ir.emit(&"done:");
+                    self.ir.emit(&"  ret void");
+                    self.ir.emit(&"}");
+                    self.ir.emit(&"");
                 }
             }
         }
     }
 
-    fn copy_alloc(self, str size, str drop): str {
+    fn copy_alloc(self, &str size, &str drop): str {
         if (self.arc) {
             return "call ptr @rt_alloc(i64 " + size + ", ptr " + drop + ")";
         }
@@ -109,7 +109,7 @@ extend LLVMIRCodegen {
             "cp:",
             "  %len = load i64, ptr %s",
             "  %sz = add i64 %len, 9",
-            "  %buf = " + self.copy_alloc("%sz", "null"),
+            "  %buf = " + self.copy_alloc(&"%sz", &"null"),
             "  %r = call ptr @memcpy(ptr %buf, ptr %s, i64 %sz)",
             "  ret ptr %buf",
             "}",
@@ -123,7 +123,7 @@ extend LLVMIRCodegen {
             "  %len = load i64, ptr %lp",
             "  %cp = getelementptr i8, ptr %v, i64 24",
             "  %cap = load i64, ptr %cp",
-            "  %new = " + self.copy_alloc("32", "@rt_drop_vec"),
+            "  %new = " + self.copy_alloc(&"32", &"@rt_drop_vec"),
             "  store i64 %flag, ptr %new",
             "  %ndp = getelementptr i8, ptr %new, i64 8",
             "  %nlp = getelementptr i8, ptr %new, i64 16",
@@ -165,7 +165,7 @@ extend LLVMIRCodegen {
         lines.push("}");
         lines.push("");
         for (let i = 0; i < lines.size(); i += 1) {
-            self.ir.emit(lines[i]);
+            self.ir.emit(&lines[i]);
         }
 
         # ---- one copy function per struct ----
@@ -173,29 +173,30 @@ extend LLVMIRCodegen {
             if (self.program.declared_types[t].value matches DeclaredType::Struct(sd)) {
                 let name = sd.identifier.value;
                 let nf = sd.members.size();
-                self.ir.emit("define ptr @copy.struct." + name + "(ptr %p) {");
-                self.ir.emit("entry:");
+                self.ir.emit(&"define ptr @copy.struct." + name + "(ptr %p) {");
+                self.ir.emit(&"entry:");
                 self.ir.emit(
-                    "  %new = " + self.copy_alloc(((nf + 1) * 8) as str, self.struct_drop_ref(name))
+                    &"  %new = "
+                        + self.copy_alloc(&((nf + 1) * 8) as str, &self.struct_drop_ref(&name))
                 );
                 for (let m = 0; m < nf; m += 1) {
                     let off = (m * 8) as str;
-                    self.ir.emit("  %s" + m as str + " = getelementptr i8, ptr %p, i64 " + off);
-                    self.ir.emit("  %d" + m as str + " = getelementptr i8, ptr %new, i64 " + off);
-                    if (self.arc && self.type_is_managed(sd.members[m].value.member_type.value)) {
-                        self.ir.emit("  %v" + m as str + " = load ptr, ptr %s" + m as str);
-                        self.ir.emit("  store ptr %v" + m as str + ", ptr %d" + m as str);
-                        self.ir.emit("  call void @rt_retain(ptr %v" + m as str + ")");
+                    self.ir.emit(&"  %s" + m as str + " = getelementptr i8, ptr %p, i64 " + off);
+                    self.ir.emit(&"  %d" + m as str + " = getelementptr i8, ptr %new, i64 " + off);
+                    if (self.arc && self.type_is_managed(&sd.members[m].value.member_type.value)) {
+                        self.ir.emit(&"  %v" + m as str + " = load ptr, ptr %s" + m as str);
+                        self.ir.emit(&"  store ptr %v" + m as str + ", ptr %d" + m as str);
+                        self.ir.emit(&"  call void @rt_retain(ptr %v" + m as str + ")");
                     } else {
-                        self.ir.emit("  %v" + m as str + " = load i64, ptr %s" + m as str);
-                        self.ir.emit("  store i64 %v" + m as str + ", ptr %d" + m as str);
+                        self.ir.emit(&"  %v" + m as str + " = load i64, ptr %s" + m as str);
+                        self.ir.emit(&"  store i64 %v" + m as str + ", ptr %d" + m as str);
                     }
                 }
-                self.ir.emit("  %rcp = getelementptr i8, ptr %new, i64 " + (nf * 8) as str);
-                self.ir.emit("  store i64 1, ptr %rcp");
-                self.ir.emit("  ret ptr %new");
-                self.ir.emit("}");
-                self.ir.emit("");
+                self.ir.emit(&"  %rcp = getelementptr i8, ptr %new, i64 " + (nf * 8) as str);
+                self.ir.emit(&"  store i64 1, ptr %rcp");
+                self.ir.emit(&"  ret ptr %new");
+                self.ir.emit(&"}");
+                self.ir.emit(&"");
             }
         }
     }

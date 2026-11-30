@@ -396,7 +396,7 @@ fn compile_and_maybe_run(&CliOptions opts, &Program program, f64 total_started):
 
     let t = now_ms();
     let cg_errors: str[] = [];
-    let ir = LLVMIRCodegen.generate(&program, opts.memory == "arc", opts.overflow, &cg_errors);
+    let ir = LLVMIRCodegen.generate(&program, opts.memory == "arc", &opts.overflow, &cg_errors);
     if (cg_errors.size() > 0) {
         report_diagnostics(cg_errors);
         return 1;
@@ -536,7 +536,7 @@ fn stage_semantic(&CliOptions opts, &Program program, f64 total_started): i64 {
     let name_mangler_time = now_ms();
     let name_mangler = NameMangler.new(&program);
     name_mangler.mangle_program();
-    phase_done(&opts, "Name mangling", name_mangler_time);
+    phase_done(&opts, "Name Mangling", name_mangler_time);
 
     if (opts.dump) {
         let ast_dump_time = now_ms();

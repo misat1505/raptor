@@ -109,7 +109,7 @@ struct TypeALU {
     }
 
     fn compare(Type t1, Type t2, Span span): ResultType {
-        if (!t1.eq(t2)) {
+        if (!t1.eq(&t2)) {
             return ResultType::Err(SemanticCheckerError.new(
                 ErrorSeverity::HIGH,
                 "Cannot compare values of type '"
@@ -327,7 +327,7 @@ struct TypeALU {
                 return ResultType::Ok(Type::Char);
             }
         }
-        if (value.eq(target)) {
+        if (value.eq(&target)) {
             return ResultType::Ok(value);
         }
 

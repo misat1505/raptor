@@ -488,11 +488,11 @@ struct SemanticChecker {
             if (expected_by_ref != actual_by_ref) {
                 return false;
             }
-            if (!expected.parameter_type.value.eq(actual.parameter_type.value)) {
+            if (!expected.parameter_type.value.eq(&actual.parameter_type.value)) {
                 return false;
             }
         }
-        return sig.return_type.value.eq(method.return_type.value);
+        return sig.return_type.value.eq(&method.return_type.value);
     }
 
     fn check_interface_declarations(self, &Program program): void {
@@ -1054,7 +1054,7 @@ struct SemanticChecker {
                     self.push_error(e);
                 },
                 ResultType::Ok(ann) {
-                    if (!ann.compatible(value_ty)) {
+                    if (!ann.compatible(&value_ty)) {
                         self.push_error(
                             SemanticCheckerError.expected_found(
                                 ErrorSeverity::HIGH,
@@ -1214,7 +1214,7 @@ struct SemanticChecker {
                     ) {
                         self.push_error(e);
                     }
-                } else if (!current.compatible(value_ty)) {
+                } else if (!current.compatible(&value_ty)) {
                     self.push_error(
                         SemanticCheckerError.expected_found(
                             ErrorSeverity::HIGH,
@@ -1329,7 +1329,7 @@ struct SemanticChecker {
             OptionExpressionNode::Some(expr) {
                 self.visit_expression(&program, expr);
                 let actual = self.read_last();
-                if (!expected.compatible(actual)) {
+                if (!expected.compatible(&actual)) {
                     self.push_error(
                         SemanticCheckerError.expected_found(
                             ErrorSeverity::HIGH,
@@ -2302,7 +2302,7 @@ struct SemanticChecker {
         for (let i = 1; i < elements.size(); i += 1) {
             self.visit_expression(&program, elements[i]);
             let t = self.read_last();
-            if (!elem_ty.eq(t)) {
+            if (!elem_ty.eq(&t)) {
                 self.push_error(
                     SemanticCheckerError.expected_found(
                         ErrorSeverity::HIGH,
@@ -2382,7 +2382,7 @@ struct SemanticChecker {
                                 self.push_error(e);
                             },
                             ResultType::Ok(exp) {
-                                if (!exp.compatible(actual)) {
+                                if (!exp.compatible(&actual)) {
                                     self.push_error(
                                         SemanticCheckerError.expected_found(
                                             ErrorSeverity::HIGH,
@@ -2523,7 +2523,7 @@ struct SemanticChecker {
                                         self.push_error(e);
                                     },
                                     ResultType::Ok(exp) {
-                                        if (!exp.compatible(actual)) {
+                                        if (!exp.compatible(&actual)) {
                                             self.push_error(
                                                 SemanticCheckerError.at(
                                                     ErrorSeverity::HIGH,
@@ -2768,7 +2768,7 @@ struct SemanticChecker {
                     self.push_error(e);
                 },
                 ResultType::Ok(expected) {
-                    if (!expected.compatible(actual)) {
+                    if (!expected.compatible(&actual)) {
                         self.push_error(
                             SemanticCheckerError.expected_found(
                                 ErrorSeverity::HIGH,

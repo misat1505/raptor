@@ -73,7 +73,7 @@ enum Type derives Debug, Clone {
         }
     }
 
-    fn eq(self, Type b): bool {
+    fn eq(self, &Type b): bool {
         if (b matches Type::Unknown) {
             return true;
         }
@@ -159,7 +159,7 @@ enum Type derives Debug, Clone {
             },
             Type::Vector(ai) {
                 if (b matches Type::Vector(bi)) {
-                    return ai.eq(bi);
+                    return ai.eq(&bi);
                 } else {
                     return false;
                 }
@@ -177,8 +177,8 @@ enum Type derives Debug, Clone {
         }
     }
 
-    fn compatible(self, Type actual): bool {
-        if (self.eq(actual)) {
+    fn compatible(self, &Type actual): bool {
+        if (self.eq(&actual)) {
             return true;
         }
 
@@ -187,7 +187,7 @@ enum Type derives Debug, Clone {
                 if (ai matches Type::Void) {
                     return true;
                 }
-                return ei.eq(ai);
+                return ei.eq(&ai);
             } else {
                 return false;
             }

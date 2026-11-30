@@ -101,7 +101,7 @@ struct Parser derives Debug {
         return ResultOptionToken::Ok(OptionToken::None);
     }
 
-    fn emit_error(self, str text): ParserError {
+    fn emit_error(self, &str text): ParserError {
         return ParserError.at(ErrorSeverity::HIGH, text, self.current_token().span);
     }
 

@@ -23,7 +23,7 @@ struct StdTypeChecker {
                 return ResultType::Ok(Type::Void);
             }
 
-            if (inner.compatible(arg_types[1])) {
+            if (inner.compatible(&arg_types[1])) {
                 return ResultType::Ok(Type::Void);
             }
 
@@ -106,7 +106,7 @@ struct StdTypeChecker {
                     return ResultType::Ok(Type::Void);
                 }
 
-                if (target_inner.compatible(source_inner)) {
+                if (target_inner.compatible(&source_inner)) {
                     return ResultType::Ok(Type::Void);
                 }
 
@@ -207,7 +207,7 @@ struct StdTypeChecker {
                     ));
                 }
                 for (let i = 0; i < std_fn.params.size(); i += 1) {
-                    if (!std_fn.params[i].compatible(arg_types[i])) {
+                    if (!std_fn.params[i].compatible(&arg_types[i])) {
                         return ResultType::Err(SemanticCheckerError.new(
                             ErrorSeverity::HIGH,
                             "Parameter "

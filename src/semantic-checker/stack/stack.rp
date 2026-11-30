@@ -194,7 +194,7 @@ struct StaticCheckerStack {
             for (let i = 0; i < scope.variables.size(); i += 1) {
                 if (scope.variables[i].name == name) {
                     let prev = scope.variables[i].ty;
-                    if (prev.eq(value)) {
+                    if (prev.eq(&value)) {
                         return ResultSem::Ok;
                     }
                     return ResultSem::Err(SemanticCheckerError.new(

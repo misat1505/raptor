@@ -63,7 +63,7 @@ extend Parser {
                 ResultOptionSwitchCaseNode::Ok(option_case) {
                     match (option_case) {
                         OptionSwitchCaseNode::None {
-                            return ResultOptionStatementNode::Err(self.emit_error(
+                            return ResultOptionStatementNode::Err(self.emit_error(&
                                 "Couldn't create switch case while parsing switch statement."
                             ));
                         },
@@ -135,7 +135,7 @@ extend Parser {
                 ResultOptionSwitchExpressionNode::Ok(option_next) {
                     match (option_next) {
                         OptionSwitchExpressionNode::None {
-                            return ResultSwitchExpressionNodeVec::Err(self.emit_error(
+                            return ResultSwitchExpressionNodeVec::Err(self.emit_error(&
                                 "Couldn't create switch expression while parsing switch expressions."
                             ));
                         },
@@ -247,7 +247,7 @@ extend Parser {
         }
 
         if (!found_condition) {
-            return ResultOptionSwitchCaseNode::Err(self.emit_error(
+            return ResultOptionSwitchCaseNode::Err(self.emit_error(&
                 "Couldn't create expression while parsing switch case."
             ));
         }
@@ -267,7 +267,7 @@ extend Parser {
             ResultOptionBlockNode::Ok(option_block) {
                 match (option_block) {
                     OptionBlockNode::None {
-                        return ResultOptionSwitchCaseNode::Err(self.emit_error(
+                        return ResultOptionSwitchCaseNode::Err(self.emit_error(&
                             "Couldn't create statement block while parsing switch case."
                         ));
                     },

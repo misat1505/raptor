@@ -71,7 +71,7 @@ extend Parser {
                     match (option_statement) {
                         OptionStatementNode::None {
                             return ResultOptionBlockNode::Err(self.emit_error(
-                                "Couldn't create statement while parsing statement block."
+                                &"Couldn't create statement while parsing statement block."
                             ));
                         },
                         OptionStatementNode::Some(statement) {

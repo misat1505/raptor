@@ -77,7 +77,7 @@ extend Parser {
         }
 
         if (!found_variant_name) {
-            return ResultExpressionNode::Err(self.emit_error("Expected an identifier after '::'."));
+            return ResultExpressionNode::Err(self.emit_error(&"Expected an identifier after '::'."));
         }
 
         let variant_value = OptionExpressionNode::None;
@@ -97,7 +97,7 @@ extend Parser {
                             match (option_value) {
                                 OptionExpressionNode::None {
                                     return ResultExpressionNode::Err(self.emit_error(
-                                        "Expected an expression in enum variant value."
+                                        &"Expected an expression in enum variant value."
                                     ));
                                 },
                                 OptionExpressionNode::Some(value) {
@@ -186,7 +186,7 @@ extend Parser {
                         match (option_index) {
                             OptionExpressionNode::None {
                                 return ResultOptionExpressionNode::Err(self.emit_error(
-                                    "Expected an expression inside '[]' index."
+                                    &"Expected an expression inside '[]' index."
                                 ));
                             },
                             OptionExpressionNode::Some(index_expression) {
@@ -229,7 +229,7 @@ extend Parser {
                         match (option_field) {
                             OptionIdentifierNode::None {
                                 return ResultOptionExpressionNode::Err(self.emit_error(
-                                    "Expected an identifier after '.'."
+                                    &"Expected an identifier after '.'."
                                 ));
                             },
                             OptionIdentifierNode::Some(field) {
@@ -376,7 +376,7 @@ extend Parser {
                     match (option_next) {
                         OptionStructLiteralFieldNode::None {
                             return ResultStructLiteralFieldNodeVec::Err(self.emit_error(
-                                "Expected struct literal field after comma."
+                                &"Expected struct literal field after comma."
                             ));
                         },
                         OptionStructLiteralFieldNode::Some(next_field) {
@@ -418,7 +418,7 @@ extend Parser {
                                             match (option_value) {
                                                 OptionExpressionNode::None {
                                                     return ResultOptionStructLiteralFieldNode::Err(self.emit_error(
-                                                        "Expected expression after ':' in struct literal field."
+                                                        &"Expected expression after ':' in struct literal field."
                                                     ));
                                                 },
                                                 OptionExpressionNode::Some(value) {

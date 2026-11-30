@@ -48,7 +48,7 @@ extend Parser {
         }
 
         if (!found_type) {
-            return ResultOptionExtendBlock::Err(self.emit_error(
+            return ResultOptionExtendBlock::Err(self.emit_error(&
                 "Couldn't create type while parsing extend block declaration."
             ));
         }

@@ -1,0 +1,55 @@
+fn shout(&str s): void {
+    s[0] = 'Z';
+}
+
+fn local_literal_mutated(): str {
+    let s = "abc";
+    s[0] = 'X';
+    return s;
+}
+
+fn literal_lent_out(): str {
+    let s = "abc";
+    shout(&s);
+    return s;
+}
+
+fn literal_returned_untouched(): str {
+    let s = "lit";
+    return s;
+}
+
+
+# The literal behind `let s = "abc"` is a constant: every call starts from "abc".
+println(local_literal_mutated());
+println(local_literal_mutated());
+println(literal_lent_out());
+println(literal_lent_out());
+
+let r1 = literal_returned_untouched();
+r1[0] = 'Q';
+println(r1);
+let r2 = literal_returned_untouched();
+println(r2);
+
+let a = "abc";
+let b = "abc";
+a[1] = 'Y';
+println(a);
+println(b);
+
+# Mutating inside a loop copies once, then writes in place.
+let w = "aaaa";
+for (let i = 0 as i64; i < 4 as i64; i += 1 as i64) {
+    w[i] = 'b';
+}
+println(w);
+let again = "aaaa";
+println(again);
+
+# Copies made from such a variable are independent.
+let src = "hello";
+let dup = src;
+dup[0] = 'J';
+println(src);
+println(dup);

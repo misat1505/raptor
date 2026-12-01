@@ -68,7 +68,7 @@ extend Parser {
 
         if (!found_condition) {
             return ResultOptionStatementNode::Err(self.emit_error(
-                "Couldn't create expression while parsing for statement."
+                &"Couldn't create expression while parsing for statement."
             ));
         }
 
@@ -86,7 +86,7 @@ extend Parser {
                     match (option_assignment) {
                         OptionStatementNode::None {
                             return ResultOptionStatementNode::Err(self.emit_error(
-                                "Couldn't create assignment or call while parsing for statement."
+                                &"Couldn't create assignment or call while parsing for statement."
                             ));
                         },
                         OptionStatementNode::Some(assignment_statement) {
@@ -109,7 +109,7 @@ extend Parser {
                 match (option_block) {
                     OptionBlockNode::None {
                         return ResultOptionStatementNode::Err(self.emit_error(
-                            "Couldn't create statement block while parsing for statement."
+                            &"Couldn't create statement block while parsing for statement."
                         ));
                     },
                     OptionBlockNode::Some(block) {

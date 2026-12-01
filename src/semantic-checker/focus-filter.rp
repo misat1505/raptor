@@ -12,7 +12,7 @@ struct FocusFilter {
 
     fn new(str focus): FocusFilter {
         return FocusFilter {
-            focus: ImportResolver.normalize_path(focus),
+            focus: ImportResolver.normalize_path(&focus),
             seen: [],
             seen_match: [],
             last: "",
@@ -32,7 +32,7 @@ struct FocusFilter {
         };
     }
 
-    fn accepts(self, str file): bool {
+    fn accepts(self, &str file): bool {
         if (self.focus.size() == 0 || file.size() == 0) {
             return true;
         }
@@ -47,7 +47,8 @@ struct FocusFilter {
                 return self.last_match;
             }
         }
-        let matches_focus = file == self.focus || ImportResolver.normalize_path(file) == self.focus;
+        let matches_focus =
+            file == self.focus || ImportResolver.normalize_path(&file) == self.focus;
         self.seen.push(file);
         self.seen_match.push(matches_focus);
         self.last = file;

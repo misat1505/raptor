@@ -28,7 +28,7 @@ extend SemanticChecker {
                         return CheckForIntrinsicMethodCallData::ErrorInCall("Argument of method 'push' must be passed by value.");
                     }
 
-                    self.visit_expression(&program, argument.value.value);
+                    self.visit_expression(&program, &argument.value.value);
 
                     let arg_type = self.read_last();
                     if (arg_type.debug() != vector_inner_type.debug()) {
@@ -41,7 +41,7 @@ extend SemanticChecker {
                         }
                     }
 
-                    self.set_last(Type::Void);
+                    self.set_last(&Type::Void);
                     return CheckForIntrinsicMethodCallData::Ok;
                 } else if (mc.field.value == "ext") {
                     if (mc.arguments.size() != 1) {
@@ -56,7 +56,7 @@ extend SemanticChecker {
                         return CheckForIntrinsicMethodCallData::ErrorInCall("Argument of method 'ext' must be passed by reference.");
                     }
 
-                    self.visit_expression(&program, argument.value.value);
+                    self.visit_expression(&program, &argument.value.value);
 
                     let arg_type = self.read_last();
                     if (arg_type.debug() != type.debug()) {
@@ -69,7 +69,7 @@ extend SemanticChecker {
                         }
                     }
 
-                    self.set_last(Type::Void);
+                    self.set_last(&Type::Void);
                     return CheckForIntrinsicMethodCallData::Ok;
                 } else if (mc.field.value == "size") {
                     if (mc.arguments.size() != 0) {
@@ -78,7 +78,7 @@ extend SemanticChecker {
                             + " were provided.");
                     }
 
-                    self.set_last(Type::I64);
+                    self.set_last(&Type::I64);
                     return CheckForIntrinsicMethodCallData::Ok;
                 }
 
@@ -92,7 +92,7 @@ extend SemanticChecker {
                             + " were provided.");
                     }
 
-                    self.set_last(Type::I64);
+                    self.set_last(&Type::I64);
                     return CheckForIntrinsicMethodCallData::Ok;
                 }
 

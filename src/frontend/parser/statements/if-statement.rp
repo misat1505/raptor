@@ -57,7 +57,7 @@ extend Parser {
 
         if (!found_condition) {
             return ResultOptionStatementNode::Err(self.emit_error(
-                "Couldn't create expression while parsing if statement."
+                &"Couldn't create expression while parsing if statement."
             ));
         }
 
@@ -89,7 +89,7 @@ extend Parser {
 
         if (!found_true_block) {
             return ResultOptionStatementNode::Err(self.emit_error(
-                "Couldn't create statement block while parsing if statement."
+                &"Couldn't create statement block while parsing if statement."
             ));
         }
 
@@ -173,7 +173,7 @@ extend Parser {
 
         if (!found_arm) {
             return ResultOptionStatementNode::Err(self.emit_error(
-                "Couldn't create match arm while parsing if-matches statement."
+                &"Couldn't create match arm while parsing if-matches statement."
             ));
         }
 
@@ -198,7 +198,7 @@ extend Parser {
 
         if (!found_match_block) {
             return ResultOptionStatementNode::Err(self.emit_error(
-                "Couldn't create statement block while parsing if-matches statement."
+                &"Couldn't create statement block while parsing if-matches statement."
             ));
         }
 
@@ -235,7 +235,7 @@ extend Parser {
 
             if (!found_rest_block) {
                 return ResultOptionStatementNode::Err(self.emit_error(
-                    "Couldn't create statement block while parsing if-matches else statement."
+                    &"Couldn't create statement block while parsing if-matches else statement."
                 ));
             }
         }

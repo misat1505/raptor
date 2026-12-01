@@ -51,7 +51,7 @@ extend Parser {
                     match (option_next) {
                         OptionParameterNode::None {
                             return ResultParameterNodeVec::Err(self.emit_error(
-                                "Couldn't create parameter while parsing parameters."
+                                &"Couldn't create parameter while parsing parameters."
                             ));
                         },
                         OptionParameterNode::Some(next) {
@@ -108,7 +108,7 @@ extend Parser {
                 match (option_identifier) {
                     OptionIdentifierNode::None {
                         return ResultOptionParameterNode::Err(self.emit_error(
-                            "Couldn't create identifier while parsing parameter."
+                            &"Couldn't create identifier while parsing parameter."
                         ));
                     },
                     OptionIdentifierNode::Some(identifier) {

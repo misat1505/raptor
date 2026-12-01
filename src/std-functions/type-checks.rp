@@ -6,7 +6,7 @@ import "./std-function.rp";
 
 
 struct StdTypeChecker {
-    fn check_vector_push(Type[] arg_types): ResultType {
+    fn check_vector_push(&Type[] arg_types): ResultType {
         if (arg_types.size() != 2) {
             return ResultType::Err(SemanticCheckerError.new(
                 ErrorSeverity::HIGH,
@@ -23,7 +23,7 @@ struct StdTypeChecker {
                 return ResultType::Ok(Type::Void);
             }
 
-            if (inner.compatible(arg_types[1])) {
+            if (inner.compatible(&arg_types[1])) {
                 return ResultType::Ok(Type::Void);
             }
 
@@ -47,7 +47,7 @@ struct StdTypeChecker {
         }
     }
 
-    fn check_vector_size(Type[] arg_types): ResultType {
+    fn check_vector_size(&Type[] arg_types): ResultType {
         if (arg_types.size() != 1) {
             return ResultType::Err(SemanticCheckerError.new(
                 ErrorSeverity::HIGH,
@@ -67,7 +67,7 @@ struct StdTypeChecker {
         }
     }
 
-    fn check_vector_stringify(Type[] arg_types): ResultType {
+    fn check_vector_stringify(&Type[] arg_types): ResultType {
         if (arg_types.size() != 1) {
             return ResultType::Err(SemanticCheckerError.new(
                 ErrorSeverity::HIGH,
@@ -87,7 +87,7 @@ struct StdTypeChecker {
         }
     }
 
-    fn check_vector_extend(Type[] arg_types): ResultType {
+    fn check_vector_extend(&Type[] arg_types): ResultType {
         if (arg_types.size() != 2) {
             return ResultType::Err(SemanticCheckerError.new(
                 ErrorSeverity::HIGH,
@@ -106,7 +106,7 @@ struct StdTypeChecker {
                     return ResultType::Ok(Type::Void);
                 }
 
-                if (target_inner.compatible(source_inner)) {
+                if (target_inner.compatible(&source_inner)) {
                     return ResultType::Ok(Type::Void);
                 }
 
@@ -139,7 +139,7 @@ struct StdTypeChecker {
         ));
     }
 
-    fn check_str_to_char_vector(Type[] arg_types): ResultType {
+    fn check_str_to_char_vector(&Type[] arg_types): ResultType {
         if (arg_types.size() != 1) {
             return ResultType::Err(SemanticCheckerError.new(
                 ErrorSeverity::HIGH,
@@ -159,7 +159,7 @@ struct StdTypeChecker {
         ));
     }
 
-    fn check_char_vector_to_str(Type[] arg_types): ResultType {
+    fn check_char_vector_to_str(&Type[] arg_types): ResultType {
         if (arg_types.size() != 1) {
             return ResultType::Err(SemanticCheckerError.new(
                 ErrorSeverity::HIGH,
@@ -189,7 +189,7 @@ struct StdTypeChecker {
         ));
     }
 
-    fn run_type_check(StdFunction std_fn, Type[] arg_types, Span span): ResultType {
+    fn run_type_check(&StdFunction std_fn, &Type[] arg_types, &Span span): ResultType {
         match (std_fn.type_check_kind) {
             StdTypeCheckKind::None {
                 # Fixed params — pairwise compatible check.
@@ -207,7 +207,7 @@ struct StdTypeChecker {
                     ));
                 }
                 for (let i = 0; i < std_fn.params.size(); i += 1) {
-                    if (!std_fn.params[i].compatible(arg_types[i])) {
+                    if (!std_fn.params[i].compatible(&arg_types[i])) {
                         return ResultType::Err(SemanticCheckerError.new(
                             ErrorSeverity::HIGH,
                             "Parameter "
@@ -226,7 +226,7 @@ struct StdTypeChecker {
                 return ResultType::Ok(std_fn.return_type);
             },
             StdTypeCheckKind::VectorPush {
-                match (StdTypeChecker.check_vector_push(arg_types)) {
+                match (StdTypeChecker.check_vector_push(&arg_types)) {
                     ResultType::Ok(t) {
                         return ResultType::Ok(t);
                     },
@@ -240,7 +240,7 @@ struct StdTypeChecker {
                 }
             },
             StdTypeCheckKind::VectorSize {
-                match (StdTypeChecker.check_vector_size(arg_types)) {
+                match (StdTypeChecker.check_vector_size(&arg_types)) {
                     ResultType::Ok(t) {
                         return ResultType::Ok(t);
                     },
@@ -254,7 +254,7 @@ struct StdTypeChecker {
                 }
             },
             StdTypeCheckKind::VectorStringify {
-                match (StdTypeChecker.check_vector_stringify(arg_types)) {
+                match (StdTypeChecker.check_vector_stringify(&arg_types)) {
                     ResultType::Ok(t) {
                         return ResultType::Ok(t);
                     },
@@ -268,7 +268,7 @@ struct StdTypeChecker {
                 }
             },
             StdTypeCheckKind::VectorExtend {
-                match (StdTypeChecker.check_vector_extend(arg_types)) {
+                match (StdTypeChecker.check_vector_extend(&arg_types)) {
                     ResultType::Ok(t) {
                         return ResultType::Ok(t);
                     },
@@ -282,7 +282,7 @@ struct StdTypeChecker {
                 }
             },
             StdTypeCheckKind::StrToCharVector {
-                match (StdTypeChecker.check_str_to_char_vector(arg_types)) {
+                match (StdTypeChecker.check_str_to_char_vector(&arg_types)) {
                     ResultType::Ok(t) {
                         return ResultType::Ok(t);
                     },
@@ -296,7 +296,7 @@ struct StdTypeChecker {
                 }
             },
             StdTypeCheckKind::CharVectorToStr {
-                match (StdTypeChecker.check_char_vector_to_str(arg_types)) {
+                match (StdTypeChecker.check_char_vector_to_str(&arg_types)) {
                     ResultType::Ok(t) {
                         return ResultType::Ok(t);
                     },

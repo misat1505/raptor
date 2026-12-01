@@ -28,16 +28,16 @@ struct ImportResolver {
         };
     }
 
-    fn set_skeleton_except(self, str path): void {
+    fn set_skeleton_except(self, &str path): void {
         self.skeleton_except = path;
     }
 
-    fn add_overlay(self, str path, str source): void {
-        self.overlay_paths.push(ImportResolver.normalize_path(path));
+    fn add_overlay(self, &str path, &str source): void {
+        self.overlay_paths.push(ImportResolver.normalize_path(&path));
         self.overlay_sources.push(source);
     }
 
-    fn overlay_index(self, str path): i64 {
+    fn overlay_index(self, &str path): i64 {
         for (let i = 0; i < self.overlay_paths.size(); i += 1) {
             if (self.overlay_paths[i] == path) {
                 return i;
@@ -46,8 +46,8 @@ struct ImportResolver {
         return -1;
     }
 
-    fn resolve(self, str entry_path, &Program entry_program): ResultProgram {
-        let normalized_entry = ImportResolver.normalize_path(entry_path);
+    fn resolve(self, &str entry_path, &Program entry_program): ResultProgram {
+        let normalized_entry = ImportResolver.normalize_path(&entry_path);
 
         let merged = Program {
             statements: [],
@@ -61,7 +61,7 @@ struct ImportResolver {
         self.stack.push(normalized_entry);
         self.visited.push(normalized_entry);
 
-        let merge_result = self.merge_program(normalized_entry, &entry_program, &merged);
+        let merge_result = self.merge_program(&normalized_entry, &entry_program, &merged);
         if (merge_result matches ResultUnit::Err(err)) {
             return ResultProgram::Err(err);
         }
@@ -96,7 +96,7 @@ struct ImportResolver {
                                 continue;
                             }
                             let duplicate = ImportResolver.check_duplicate_methods(
-                                custom_type_name,
+                                &custom_type_name,
                                 &e.methods,
                                 &extend_block.methods
                             );
@@ -112,7 +112,7 @@ struct ImportResolver {
                                 continue;
                             }
                             let duplicate = ImportResolver.check_duplicate_methods(
-                                custom_type_name,
+                                &custom_type_name,
                                 &s.methods,
                                 &extend_block.methods
                             );
@@ -146,7 +146,7 @@ struct ImportResolver {
                         continue;
                     }
                     let duplicate = ImportResolver.check_duplicate_methods(
-                        extend_block.type.value.to_string(),
+                        &extend_block.type.value.to_string(),
                         &merged.extend_blocks[k].methods,
                         &extend_block.methods
                     );
@@ -161,7 +161,7 @@ struct ImportResolver {
     }
 
     fn check_duplicate_methods(
-        str type_name,
+        &str type_name,
         &TypeMethodNode[] existing,
         &TypeMethodNode[] added
     ): ResultUnit {
@@ -180,11 +180,11 @@ struct ImportResolver {
         return ResultUnit::Ok;
     }
 
-    fn merge_program(self, str current_path, &Program program, &Program merged): ResultUnit {
+    fn merge_program(self, &str current_path, &Program program, &Program merged): ResultUnit {
         for (let i = 0; i < program.functions.size(); i += 1) {
             let function = program.functions[i];
             let name = function.value.identifier.value;
-            let collision = ImportResolver.check_collision(name, function.span, &merged);
+            let collision = ImportResolver.check_collision(&name, &function.span, &merged);
             if (collision matches ResultUnit::Err(err)) {
                 return ResultUnit::Err(err);
             }
@@ -197,7 +197,7 @@ struct ImportResolver {
             if (extern_function.value.alias matches OptionIdentifierNode::Some(alias)) {
                 name = alias.value;
             }
-            let collision = ImportResolver.check_collision(name, extern_function.span, &merged);
+            let collision = ImportResolver.check_collision(&name, &extern_function.span, &merged);
             if (collision matches ResultUnit::Err(err)) {
                 return ResultUnit::Err(err);
             }
@@ -215,7 +215,7 @@ struct ImportResolver {
                     name = enum_declaration.identifier.value;
                 }
             }
-            let collision = ImportResolver.check_collision(name, declared_type.span, &merged);
+            let collision = ImportResolver.check_collision(&name, &declared_type.span, &merged);
             if (collision matches ResultUnit::Err(err)) {
                 return ResultUnit::Err(err);
             }
@@ -225,7 +225,7 @@ struct ImportResolver {
         for (let i = 0; i < program.interfaces.size(); i += 1) {
             let interface_decl = program.interfaces[i];
             let name = interface_decl.value.identifier.value;
-            let collision = ImportResolver.check_collision(name, interface_decl.span, &merged);
+            let collision = ImportResolver.check_collision(&name, &interface_decl.span, &merged);
             if (collision matches ResultUnit::Err(err)) {
                 return ResultUnit::Err(err);
             }
@@ -236,9 +236,9 @@ struct ImportResolver {
             let statement = program.statements[i];
             if (statement.value matches Statement::Import(path_node)) {
                 let import_result = self.handle_import(
-                    current_path,
-                    path_node.value,
-                    statement.span,
+                    &current_path,
+                    &path_node.value,
+                    &statement.span,
                     &merged
                 );
                 if (import_result matches ResultUnit::Err(err)) {
@@ -255,17 +255,17 @@ struct ImportResolver {
 
     fn handle_import(
         self,
-        str current_path,
-        str import_path,
-        Span span,
+        &str current_path,
+        &str import_path,
+        &Span span,
         &Program merged
     ): ResultUnit {
-        let base_dir = ImportResolver.path_parent(current_path);
-        let joined = ImportResolver.path_join(base_dir, import_path);
-        let resolved = ImportResolver.normalize_path(joined);
+        let base_dir = ImportResolver.path_parent(&current_path);
+        let joined = ImportResolver.path_join(&base_dir, &import_path);
+        let resolved = ImportResolver.normalize_path(&joined);
 
         # Cycle detection: path already on the resolution stack.
-        let cycle_pos = self.stack_index(resolved);
+        let cycle_pos = self.stack_index(&resolved);
         if (cycle_pos >= 0) {
             let cycle_chain = "";
             for (let i = cycle_pos; i < self.stack.size(); i += 1) {
@@ -286,11 +286,11 @@ struct ImportResolver {
         }
 
         # Cache: already fully merged — skip (diamond imports).
-        if (self.visited_contains(resolved)) {
+        if (self.visited_contains(&resolved)) {
             return ResultUnit::Ok;
         }
 
-        let sub_result = self.parse_file(resolved, span);
+        let sub_result = self.parse_file(&resolved, &span);
         match (sub_result) {
             ResultProgram::Err(err) {
                 return ResultUnit::Err(err);
@@ -299,7 +299,7 @@ struct ImportResolver {
                 self.stack.push(resolved);
                 self.visited.push(resolved);
 
-                let merge_result = self.merge_program(resolved, &sub_program, &merged);
+                let merge_result = self.merge_program(&resolved, &sub_program, &merged);
                 if (merge_result matches ResultUnit::Err(err)) {
                     return ResultUnit::Err(err);
                 }
@@ -317,8 +317,8 @@ struct ImportResolver {
         return ResultUnit::Ok;
     }
 
-    fn parse_file(self, str path, Span import_span): ResultProgram {
-        let overlay_idx = self.overlay_index(ImportResolver.normalize_path(path));
+    fn parse_file(self, &str path, &Span import_span): ResultProgram {
+        let overlay_idx = self.overlay_index(&ImportResolver.normalize_path(&path));
         let source = "";
         if (overlay_idx >= 0) {
             source = self.overlay_sources[overlay_idx];
@@ -332,7 +332,7 @@ struct ImportResolver {
             }
             source = read_file(path);
         }
-        let src = LazyStreamReader.new(source, OptionStr::Some(path));
+        let src = LazyStreamReader.new(&source, &OptionStr::Some(path));
 
         let options = LexerOptions {
             max_comment_length: self.lexer_options.max_comment_length,
@@ -349,7 +349,7 @@ struct ImportResolver {
             ResultParser::Ok(parser) {
                 if (
                     self.skeleton_except != ""
-                        && ImportResolver.normalize_path(path) != self.skeleton_except
+                        && ImportResolver.normalize_path(&path) != self.skeleton_except
                 ) {
                     parser.set_skip_bodies(true);
                 }
@@ -358,7 +358,7 @@ struct ImportResolver {
         }
     }
 
-    fn check_collision(str name, Span span, &Program merged): ResultUnit {
+    fn check_collision(&str name, &Span span, &Program merged): ResultUnit {
         for (let i = 0; i < merged.functions.size(); i += 1) {
             if (merged.functions[i].value.identifier.value == name) {
                 return ResultUnit::Err(ParserError.new(
@@ -417,7 +417,7 @@ struct ImportResolver {
         return ResultUnit::Ok;
     }
 
-    fn normalize_path(str path): str {
+    fn normalize_path(&str path): str {
         if (path.size() == 0) {
             return path;
         }
@@ -463,8 +463,8 @@ struct ImportResolver {
         return result;
     }
 
-    fn path_parent(str path): str {
-        let normalized = ImportResolver.normalize_path(path);
+    fn path_parent(&str path): str {
+        let normalized = ImportResolver.normalize_path(&path);
         let idx = normalized.last_index_of_char('/');
         if (idx < 0) {
             return ".";
@@ -475,7 +475,7 @@ struct ImportResolver {
         return normalized.substring(0, idx);
     }
 
-    fn path_join(str base_dir, str relative): str {
+    fn path_join(&str base_dir, &str relative): str {
         if (relative.size() == 0) {
             return base_dir;
         }
@@ -491,7 +491,7 @@ struct ImportResolver {
         return base_dir + "/" + relative;
     }
 
-    fn visited_contains(self, str path): bool {
+    fn visited_contains(self, &str path): bool {
         for (let i = 0; i < self.visited.size(); i += 1) {
             if (self.visited[i] == path) {
                 return true;
@@ -500,7 +500,7 @@ struct ImportResolver {
         return false;
     }
 
-    fn stack_index(self, str path): i64 {
+    fn stack_index(self, &str path): i64 {
         for (let i = 0; i < self.stack.size(); i += 1) {
             if (self.stack[i] == path) {
                 return i;
@@ -509,5 +509,3 @@ struct ImportResolver {
         return -1;
     }
 };
-
-# Skeleton mode: every file except `path` (normalized) is parsed without function bodies.

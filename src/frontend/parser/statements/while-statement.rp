@@ -66,7 +66,7 @@ extend Parser {
 
         if (!found_condition) {
             return ResultOptionStatementNode::Err(self.emit_error(
-                "Couldn't create expression while parsing while statement."
+                &"Couldn't create expression while parsing while statement."
             ));
         }
 
@@ -76,7 +76,7 @@ extend Parser {
             },
             ResultOptionToken::Ok(option_close) {
                 if (option_close matches OptionToken::None) {
-                    return self.finish_while_matches_statement(&condition, while_token.span.start);
+                    return self.finish_while_matches_statement(&condition, &while_token.span.start);
                 }
             }
         }
@@ -89,7 +89,7 @@ extend Parser {
                 match (option_block) {
                     OptionBlockNode::None {
                         return ResultOptionStatementNode::Err(self.emit_error(
-                            "Couldn't create statement block while parsing while statement."
+                            &"Couldn't create statement block while parsing while statement."
                         ));
                     },
                     OptionBlockNode::Some(block) {
@@ -106,7 +106,7 @@ extend Parser {
     fn finish_while_matches_statement(
         self,
         &ExpressionNode condition,
-        Position start_position
+        &Position start_position
     ): ResultOptionStatementNode {
         let is_negating = false;
         match (self.consume_if_matches(&TokenCategory::Not)) {
@@ -149,7 +149,7 @@ extend Parser {
 
         if (!found_arm) {
             return ResultOptionStatementNode::Err(self.emit_error(
-                "Couldn't create match arm while parsing while-matches statement."
+                &"Couldn't create match arm while parsing while-matches statement."
             ));
         }
 
@@ -174,7 +174,7 @@ extend Parser {
 
         if (!found_body) {
             return ResultOptionStatementNode::Err(self.emit_error(
-                "Couldn't create statement block while parsing while-matches statement."
+                &"Couldn't create statement block while parsing while-matches statement."
             ));
         }
 

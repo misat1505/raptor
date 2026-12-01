@@ -26,9 +26,7 @@ extend MacroExpander {
             "    }",
             "",
             "    fn push_str(self, &str text): void {",
-            "        for (let i = 0; i < text.size(); i += 1) {",
-            "            self.data.push(text[i]);",
-            "        }",
+            "        self.data.ext(&str_to_char_vector(&text));",
             "    }",
             "",
             "    fn push_char_vector(self, &char[] chars): void {",
@@ -74,8 +72,8 @@ extend MacroExpander {
         }
 
         let reader = LazyStreamReader.new(
-            MacroExpander.prelude_source(),
-            OptionStr::Some("<prelude>")
+            &MacroExpander.prelude_source(),
+            &OptionStr::Some("<prelude>")
         );
         let lexer = Lexer.new(
             &reader,

@@ -22,11 +22,11 @@ struct StdFunction {
     StdTypeCheckKind type_check_kind
 
     fn new(
-        str name,
-        Type[] params,
-        PassedBy[] passed_by,
-        Type return_type,
-        StdTypeCheckKind type_check_kind
+        &str name,
+        &Type[] params,
+        &PassedBy[] passed_by,
+        &Type return_type,
+        &StdTypeCheckKind type_check_kind
     ): StdFunction {
         return StdFunction { name, params, passed_by, return_type, type_check_kind };
     }

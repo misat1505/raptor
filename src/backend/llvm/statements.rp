@@ -6,13 +6,13 @@ import "./types-ir.rp";
 
 
 extend LLVMIRCodegen {
-    fn compile_block(self, BlockNode block): void {
+    fn compile_block(self, &BlockNode block): void {
         let marker = self.push_scope_marker();
         for (let i = 0; i < block.value.statements.size(); i += 1) {
             if (self.has_terminator) {
                 break;
             }
-            self.compile_statement(block.value.statements[i]);
+            self.compile_statement(&block.value.statements[i]);
         }
         if (!self.has_terminator) {
             self.emit_release_locals_from(marker);
@@ -20,7 +20,7 @@ extend LLVMIRCodegen {
         self.pop_scope(marker);
     }
 
-    fn double_const(str int_or_float): str {
+    fn double_const(&str int_or_float): str {
         let n = int_or_float.size();
         for (let i = 0; i < n; i += 1) {
             if (int_or_float[i] == '.') {
@@ -45,32 +45,32 @@ extend LLVMIRCodegen {
         return int_or_float + ".0";
     }
 
-    fn store_typed(self, str dst_ptr, str dst_ty, str rval, str rty): void {
+    fn store_typed(self, &str dst_ptr, &str dst_ty, &str rval, &str rty): void {
         if (dst_ty == "double") {
             if (rty == "double") {
                 let v = rval;
                 if (v.size() > 0 && v[0] != '%') {
-                    v = LLVMIRCodegen.double_const(v);
+                    v = LLVMIRCodegen.double_const(&v);
                 }
-                self.ir.emit("  store double " + v + ", ptr " + dst_ptr);
+                self.ir.emit(&"  store double " + v + ", ptr " + dst_ptr);
             } else {
-                let as64 = self.as_i64(rval, rty);
+                let as64 = self.as_i64(&rval, &rty);
                 let d = self.ir.tmp();
-                self.ir.emit("  " + d + " = sitofp i64 " + as64 + " to double");
-                self.ir.emit("  store double " + d + ", ptr " + dst_ptr);
+                self.ir.emit(&"  " + d + " = sitofp i64 " + as64 + " to double");
+                self.ir.emit(&"  store double " + d + ", ptr " + dst_ptr);
             }
             return;
         }
 
         if (dst_ty == "ptr") {
             if (rty == "ptr") {
-                self.ir.emit("  store ptr " + rval + ", ptr " + dst_ptr);
+                self.ir.emit(&"  store ptr " + rval + ", ptr " + dst_ptr);
             } else {
                 # non-ptr into ptr slot: store via inttoptr of i64 bits / string path not here
-                let as64 = self.as_i64(rval, rty);
+                let as64 = self.as_i64(&rval, &rty);
                 let p = self.ir.tmp();
-                self.ir.emit("  " + p + " = inttoptr i64 " + as64 + " to ptr");
-                self.ir.emit("  store ptr " + p + ", ptr " + dst_ptr);
+                self.ir.emit(&"  " + p + " = inttoptr i64 " + as64 + " to ptr");
+                self.ir.emit(&"  store ptr " + p + ", ptr " + dst_ptr);
             }
             return;
         }
@@ -79,50 +79,50 @@ extend LLVMIRCodegen {
         if (rty == dst_ty) {
             let v = rval;
             if (dst_ty == "double" && v.size() > 0 && v[0] != '%') {
-                v = LLVMIRCodegen.double_const(v);
+                v = LLVMIRCodegen.double_const(&v);
             }
-            self.ir.emit("  store " + dst_ty + " " + v + ", ptr " + dst_ptr);
+            self.ir.emit(&"  store " + dst_ty + " " + v + ", ptr " + dst_ptr);
             return;
         }
 
-        let as64 = self.as_i64(rval, rty);
+        let as64 = self.as_i64(&rval, &rty);
         if (dst_ty == "i64") {
-            self.ir.emit("  store i64 " + as64 + ", ptr " + dst_ptr);
+            self.ir.emit(&"  store i64 " + as64 + ", ptr " + dst_ptr);
             return;
         }
         if (dst_ty == "i1" || dst_ty == "i8" || dst_ty == "i16" || dst_ty == "i32") {
             let t = self.ir.tmp();
-            self.ir.emit("  " + t + " = trunc i64 " + as64 + " to " + dst_ty);
-            self.ir.emit("  store " + dst_ty + " " + t + ", ptr " + dst_ptr);
+            self.ir.emit(&"  " + t + " = trunc i64 " + as64 + " to " + dst_ty);
+            self.ir.emit(&"  store " + dst_ty + " " + t + ", ptr " + dst_ptr);
             return;
         }
 
-        self.ir.emit("  store " + rty + " " + rval + ", ptr " + dst_ptr);
+        self.ir.emit(&"  store " + rty + " " + rval + ", ptr " + dst_ptr);
     }
 
-    fn compile_declaration(self, DeclarationStatement decl): void {
-        self.compile_owned(decl.value);
+    fn compile_declaration(self, &DeclarationStatement decl): void {
+        self.compile_owned(&decl.value);
         let ty = self.last_type;
-        let rty = self.expr_rtype(decl.value);
+        let rty = self.expr_rtype(&decl.value);
         if (decl.var_type matches OptionTypeNode::Some(tn)) {
             ty = tn.value.to_llvm();
             rty = tn.value.llvm_type_rname();
         }
-        let ptr = self.declare_local(decl.identifier.value, ty);
-        self.set_last_local_rty(rty);
-        self.store_typed(ptr, ty, self.last_value, self.last_type);
+        let ptr = self.declare_local(&decl.identifier.value, &ty);
+        self.set_last_local_rty(&rty);
+        self.store_typed(&ptr, &ty, &self.last_value, &self.last_type);
         if (ty == "ptr") {
             self.mark_last_owned();
         }
     }
 
-    fn compile_assignment(self, AssignmentStatement assign): void {
-        self.compile_owned(assign.value);
+    fn compile_assignment(self, &AssignmentStatement assign): void {
+        self.compile_owned(&assign.value);
         let rval = self.last_value;
         let rty = self.last_type;
-        let idx = self.find_local(assign.identifier.value);
+        let idx = self.find_local(&assign.identifier.value);
         if (idx < 0) {
-            self.error("Assign to undeclared '" + assign.identifier.value + "'");
+            self.error(&"Assign to undeclared '" + assign.identifier.value + "'");
             return;
         }
         let v = self.locals[idx];
@@ -130,17 +130,17 @@ extend LLVMIRCodegen {
             # The old reference is released after the new one is in place.
             if (self.arc && v.owned && v.ty == "ptr") {
                 let old = self.ir.tmp();
-                self.ir.emit("  " + old + " = load ptr, ptr " + v.ptr);
-                self.store_typed(v.ptr, v.ty, rval, rty);
-                self.emit_release(old);
+                self.ir.emit(&"  " + old + " = load ptr, ptr " + v.ptr);
+                self.store_typed(&v.ptr, &v.ty, &rval, &rty);
+                self.emit_release(&old);
                 return;
             }
-            self.store_typed(v.ptr, v.ty, rval, rty);
+            self.store_typed(&v.ptr, &v.ty, &rval, &rty);
             return;
         }
 
         let base = self.ir.tmp();
-        self.ir.emit("  " + base + " = load " + v.ty + ", ptr " + v.ptr);
+        self.ir.emit(&"  " + base + " = load " + v.ty + ", ptr " + v.ptr);
         let cur = base;
 
         # Raptor type name of `cur` as we walk the accessor chain ("" = unknown).
@@ -166,7 +166,9 @@ extend LLVMIRCodegen {
                     # when known (by-name lookup is ambiguous across structs).
                     let next_rty = "";
                     if (cur_rty != "") {
-                        if (self.lookup_struct(cur_rty) matches OptionStructDeclaration::Some(sd)) {
+                        if (
+                            self.lookup_struct(&cur_rty) matches OptionStructDeclaration::Some(sd)
+                        ) {
                             for (let m = 0; m < sd.members.size(); m += 1) {
                                 if (sd.members[m].value.identifier.value == field.value) {
                                     fidx = m;
@@ -178,7 +180,7 @@ extend LLVMIRCodegen {
                     cur_rty = next_rty;
                     let gep = self.ir.tmp();
                     self.ir.emit(
-                        "  "
+                        &"  "
                             + gep
                             + " = getelementptr i8, ptr "
                             + cur
@@ -189,67 +191,72 @@ extend LLVMIRCodegen {
                         if (rty == "ptr") {
                             if (self.arc) {
                                 let old_f = self.ir.tmp();
-                                self.ir.emit("  " + old_f + " = load ptr, ptr " + gep);
-                                self.ir.emit("  store ptr " + rval + ", ptr " + gep);
-                                self.emit_release(old_f);
+                                self.ir.emit(&"  " + old_f + " = load ptr, ptr " + gep);
+                                self.ir.emit(&"  store ptr " + rval + ", ptr " + gep);
+                                self.emit_release(&old_f);
                             } else {
-                                self.ir.emit("  store ptr " + rval + ", ptr " + gep);
+                                self.ir.emit(&"  store ptr " + rval + ", ptr " + gep);
                             }
                         } else {
-                            let sv = self.to_slot_i64(rval, rty);
-                            self.ir.emit("  store i64 " + sv + ", ptr " + gep);
+                            let sv = self.to_slot_i64(&rval, &rty);
+                            self.ir.emit(&"  store i64 " + sv + ", ptr " + gep);
                         }
                     } else {
                         let n = self.ir.tmp();
-                        self.ir.emit("  " + n + " = load ptr, ptr " + gep);
+                        self.ir.emit(&"  " + n + " = load ptr, ptr " + gep);
                         cur = n;
                     }
                 },
                 Accessor::Index(index_expr) {
                     let container_rty = cur_rty;
-                    cur_rty = LLVMIRCodegen.llvm_rty_element(container_rty);
-                    self.compile_expression(index_expr);
-                    let i_val = self.as_i64(self.last_value, self.last_type);
+                    cur_rty = LLVMIRCodegen.llvm_rty_element(&container_rty);
+                    self.compile_expression(&index_expr);
+                    let i_val = self.as_i64(&self.last_value, &self.last_type);
                     if (container_rty == "str" && is_last) {
                         # s[i] = c: overwrite one byte of the (private) string in place.
-                        self.emit_bounds_check(cur, i_val, true, index_expr.span);
+                        self.emit_bounds_check(&cur, &i_val, true, &index_expr.span);
                         let byte_p = self.ir.tmp();
                         self.ir.emit(
-                            "  " + byte_p + " = getelementptr i8, ptr " + cur + ", i64 " + i_val
+                            &"  "
+                                + byte_p
+                                + " = getelementptr i8, ptr "
+                                + self.str_data(&cur)
+                                + ", i64 "
+                                + i_val
                         );
-                        let byte_v = self.resize_int(rval, rty, "i8", false);
-                        self.ir.emit("  store i8 " + byte_v + ", ptr " + byte_p);
+                        let byte_v = self.resize_int(&rval, &rty, &"i8", false);
+                        self.ir.emit(&"  store i8 " + byte_v + ", ptr " + byte_p);
                         return;
                     }
-                    self.emit_bounds_check(cur, i_val, false, index_expr.span);
+                    self.emit_bounds_check(&cur, &i_val, false, &index_expr.span);
                     let data_p = self.ir.tmp();
-                    self.ir.emit("  " + data_p + " = getelementptr i8, ptr " + cur + ", i64 8");
+                    self.ir.emit(&"  " + data_p + " = getelementptr i8, ptr " + cur + ", i64 8");
                     let data = self.ir.tmp();
-                    self.ir.emit("  " + data + " = load ptr, ptr " + data_p);
+                    self.ir.emit(&"  " + data + " = load ptr, ptr " + data_p);
                     let slot = self.ir.tmp();
                     self.ir.emit(
-                        "  " + slot + " = getelementptr ptr, ptr " + data + ", i64 " + i_val
+                        &"  " + slot + " = getelementptr ptr, ptr " + data + ", i64 " + i_val
                     );
                     if (is_last) {
                         if (rty == "ptr") {
                             if (self.arc) {
                                 let old_e = self.ir.tmp();
-                                self.ir.emit("  " + old_e + " = load ptr, ptr " + slot);
-                                self.ir.emit("  store ptr " + rval + ", ptr " + slot);
+                                self.ir.emit(&"  " + old_e + " = load ptr, ptr " + slot);
+                                self.ir.emit(&"  store ptr " + rval + ", ptr " + slot);
                                 self.ir.emit(
-                                    "  store i64 1, ptr " + cur
+                                    &"  store i64 1, ptr " + cur
                                 );  # elements are managed pointers
-                                self.emit_release(old_e);
+                                self.emit_release(&old_e);
                             } else {
-                                self.ir.emit("  store ptr " + rval + ", ptr " + slot);
+                                self.ir.emit(&"  store ptr " + rval + ", ptr " + slot);
                             }
                         } else {
-                            let sv = self.to_slot_i64(rval, rty);
-                            self.ir.emit("  store i64 " + sv + ", ptr " + slot);
+                            let sv = self.to_slot_i64(&rval, &rty);
+                            self.ir.emit(&"  store i64 " + sv + ", ptr " + slot);
                         }
                     } else {
                         let n = self.ir.tmp();
-                        self.ir.emit("  " + n + " = load ptr, ptr " + slot);
+                        self.ir.emit(&"  " + n + " = load ptr, ptr " + slot);
                         cur = n;
                     }
                 }
@@ -257,67 +264,67 @@ extend LLVMIRCodegen {
         }
     }
 
-    fn compile_if(self, ConditionalStatement stmt): void {
+    fn compile_if(self, &ConditionalStatement stmt): void {
         let cond_temps = self.temps.size();
-        self.compile_expression(stmt.condition);
+        self.compile_expression(&stmt.condition);
         let cond = self.last_value;
         if (self.last_type != "i1") {
             let t = self.ir.tmp();
-            self.ir.emit("  " + t + " = icmp ne i64 " + cond + ", 0");
+            self.ir.emit(&"  " + t + " = icmp ne i64 " + cond + ", 0");
             cond = t;
         }
         self.flush_temps_from(cond_temps);
-        let then_l = self.ir.label("if.then");
-        let else_l = self.ir.label("if.else");
-        let end_l = self.ir.label("if.end");
+        let then_l = self.ir.label(&"if.then");
+        let else_l = self.ir.label(&"if.else");
+        let end_l = self.ir.label(&"if.end");
         let has_else = false;
         if (stmt.else_block matches OptionBlockNode::Some) {
             has_else = true;
         }
         if (has_else) {
-            self.ir.emit("  br i1 " + cond + ", label %" + then_l + ", label %" + else_l);
+            self.ir.emit(&"  br i1 " + cond + ", label %" + then_l + ", label %" + else_l);
         } else {
-            self.ir.emit("  br i1 " + cond + ", label %" + then_l + ", label %" + end_l);
+            self.ir.emit(&"  br i1 " + cond + ", label %" + then_l + ", label %" + end_l);
         }
 
-        self.ir.emit(then_l + ":");
+        self.ir.emit(&then_l + ":");
         self.has_terminator = false;
-        self.compile_block(stmt.if_block);
+        self.compile_block(&stmt.if_block);
         if (!self.has_terminator) {
-            self.ir.emit("  br label %" + end_l);
+            self.ir.emit(&"  br label %" + end_l);
         }
 
         if (stmt.else_block matches OptionBlockNode::Some(eb)) {
-            self.ir.emit(else_l + ":");
+            self.ir.emit(&else_l + ":");
             self.has_terminator = false;
-            self.compile_block(eb);
+            self.compile_block(&eb);
             if (!self.has_terminator) {
-                self.ir.emit("  br label %" + end_l);
+                self.ir.emit(&"  br label %" + end_l);
             }
         }
 
-        self.ir.emit(end_l + ":");
+        self.ir.emit(&end_l + ":");
         self.has_terminator = false;
     }
 
-    fn compile_while(self, WhileLoopStatement stmt): void {
-        let cond_l = self.ir.label("while.cond");
-        let body_l = self.ir.label("while.body");
-        let end_l = self.ir.label("while.end");
-        self.ir.emit("  br label %" + cond_l);
-        self.ir.emit(cond_l + ":");
+    fn compile_while(self, &WhileLoopStatement stmt): void {
+        let cond_l = self.ir.label(&"while.cond");
+        let body_l = self.ir.label(&"while.body");
+        let end_l = self.ir.label(&"while.end");
+        self.ir.emit(&"  br label %" + cond_l);
+        self.ir.emit(&cond_l + ":");
         self.has_terminator = false;
         let cond_temps = self.temps.size();
-        self.compile_expression(stmt.condition);
+        self.compile_expression(&stmt.condition);
         let cond = self.last_value;
         if (self.last_type != "i1") {
             let t = self.ir.tmp();
-            self.ir.emit("  " + t + " = icmp ne i64 " + cond + ", 0");
+            self.ir.emit(&"  " + t + " = icmp ne i64 " + cond + ", 0");
             cond = t;
         }
         self.flush_temps_from(cond_temps);
-        self.ir.emit("  br i1 " + cond + ", label %" + body_l + ", label %" + end_l);
-        self.ir.emit(body_l + ":");
+        self.ir.emit(&"  br i1 " + cond + ", label %" + body_l + ", label %" + end_l);
+        self.ir.emit(&body_l + ":");
         self.has_terminator = false;
         self.break_stack.push(end_l);
         self.continue_stack.push(cond_l);
@@ -325,7 +332,7 @@ extend LLVMIRCodegen {
         self.loop_temp_marks.push(self.temps.size());
         self.cont_marks.push(self.locals.size());
         self.cont_temp_marks.push(self.temps.size());
-        self.compile_block(stmt.block);
+        self.compile_block(&stmt.block);
 
         # pop stacks
         let nb: str[] = [];
@@ -357,35 +364,35 @@ extend LLVMIRCodegen {
         self.cont_marks = ncm;
         self.cont_temp_marks = nctm;
         if (!self.has_terminator) {
-            self.ir.emit("  br label %" + cond_l);
+            self.ir.emit(&"  br label %" + cond_l);
         }
-        self.ir.emit(end_l + ":");
+        self.ir.emit(&end_l + ":");
         self.has_terminator = false;
     }
 
-    fn compile_for(self, ForLoopStatement stmt): void {
+    fn compile_for(self, &ForLoopStatement stmt): void {
         let marker = self.push_scope_marker();
         if (stmt.declaration matches OptionStatementNode::Some(d)) {
-            self.compile_statement(d);
+            self.compile_statement(&d);
         }
-        let cond_l = self.ir.label("for.cond");
-        let body_l = self.ir.label("for.body");
-        let step_l = self.ir.label("for.step");
-        let end_l = self.ir.label("for.end");
-        self.ir.emit("  br label %" + cond_l);
-        self.ir.emit(cond_l + ":");
+        let cond_l = self.ir.label(&"for.cond");
+        let body_l = self.ir.label(&"for.body");
+        let step_l = self.ir.label(&"for.step");
+        let end_l = self.ir.label(&"for.end");
+        self.ir.emit(&"  br label %" + cond_l);
+        self.ir.emit(&cond_l + ":");
         self.has_terminator = false;
         let cond_temps = self.temps.size();
-        self.compile_expression(stmt.condition);
+        self.compile_expression(&stmt.condition);
         let cond = self.last_value;
         if (self.last_type != "i1") {
             let t = self.ir.tmp();
-            self.ir.emit("  " + t + " = icmp ne i64 " + cond + ", 0");
+            self.ir.emit(&"  " + t + " = icmp ne i64 " + cond + ", 0");
             cond = t;
         }
         self.flush_temps_from(cond_temps);
-        self.ir.emit("  br i1 " + cond + ", label %" + body_l + ", label %" + end_l);
-        self.ir.emit(body_l + ":");
+        self.ir.emit(&"  br i1 " + cond + ", label %" + body_l + ", label %" + end_l);
+        self.ir.emit(&body_l + ":");
         self.has_terminator = false;
         self.break_stack.push(end_l);
         self.continue_stack.push(step_l);
@@ -393,7 +400,7 @@ extend LLVMIRCodegen {
         self.loop_temp_marks.push(self.temps.size());
         self.cont_marks.push(self.locals.size());
         self.cont_temp_marks.push(self.temps.size());
-        self.compile_block(stmt.block);
+        self.compile_block(&stmt.block);
         let nb: str[] = [];
         for (let i = 0; i < self.break_stack.size() - 1; i += 1) {
             nb.push(self.break_stack[i]);
@@ -423,77 +430,79 @@ extend LLVMIRCodegen {
         self.cont_marks = ncm;
         self.cont_temp_marks = nctm;
         if (!self.has_terminator) {
-            self.ir.emit("  br label %" + step_l);
+            self.ir.emit(&"  br label %" + step_l);
         }
-        self.ir.emit(step_l + ":");
+        self.ir.emit(&step_l + ":");
         self.has_terminator = false;
         if (stmt.assignment matches OptionStatementNode::Some(a)) {
-            self.compile_statement(a);
+            self.compile_statement(&a);
         }
-        self.ir.emit("  br label %" + cond_l);
-        self.ir.emit(end_l + ":");
+        self.ir.emit(&"  br label %" + cond_l);
+        self.ir.emit(&end_l + ":");
         self.has_terminator = false;
         self.emit_release_locals_from(marker);
         self.pop_scope(marker);
     }
 
-    fn compile_match(self, MatchStatement m, Span span): void {
+    fn compile_match(self, &MatchStatement m, &Span span): void {
         let outer_marker = self.push_scope_marker();
-        self.compile_expression(m.expression);
+        self.compile_expression(&m.expression);
         let scrut = self.last_value;
 
         # A fresh subject (e.g. the result of a call) must outlive the arms, whose
         # bindings point into it: park it in a hidden owned local, released when the
         # match ends or on any return / break out of an arm.
-        if (self.arc && self.last_type == "ptr" && !LLVMIRCodegen.expr_is_borrowed(m.expression)) {
-            let hidden = self.declare_local("$match", "ptr");
-            self.ir.emit("  store ptr " + scrut + ", ptr " + hidden);
+        if (self.arc && self.last_type == "ptr" && !LLVMIRCodegen.expr_is_borrowed(&m.expression)) {
+            let hidden = self.declare_local(&"$match", &"ptr");
+            self.ir.emit(&"  store ptr " + scrut + ", ptr " + hidden);
             self.mark_last_owned();
         }
 
         # load tag at offset 8
         let tag_p = self.ir.tmp();
-        self.ir.emit("  " + tag_p + " = getelementptr i8, ptr " + scrut + ", i64 8");
+        self.ir.emit(&"  " + tag_p + " = getelementptr i8, ptr " + scrut + ", i64 8");
         let tag = self.ir.tmp();
-        self.ir.emit("  " + tag + " = load i64, ptr " + tag_p);
+        self.ir.emit(&"  " + tag + " = load i64, ptr " + tag_p);
         let pay_p = self.ir.tmp();
-        self.ir.emit("  " + pay_p + " = getelementptr i8, ptr " + scrut + ", i64 16");
+        self.ir.emit(&"  " + pay_p + " = getelementptr i8, ptr " + scrut + ", i64 16");
 
-        let end_l = self.ir.label("match.end");
+        let end_l = self.ir.label(&"match.end");
         let arm_labels: str[] = [];
         for (let i = 0; i < m.match_arms.size(); i += 1) {
-            arm_labels.push(self.ir.label("match.arm"));
+            arm_labels.push(self.ir.label(&"match.arm"));
         }
-        let rest_l = self.ir.label("match.rest");
+        let rest_l = self.ir.label(&"match.rest");
 
         # chain of icmp + br
         for (let i = 0; i < m.match_arms.size(); i += 1) {
             let arm = m.match_arms[i];
             let expected = self.enum_variant_tag(
-                arm.value.enum_name.value,
-                arm.value.variant_name.value
+                &arm.value.enum_name.value,
+                &arm.value.variant_name.value
             );
             let cmp = self.ir.tmp();
-            self.ir.emit("  " + cmp + " = icmp eq i64 " + tag + ", " + expected as str);
-            let next_check = self.ir.label("match.chk");
-            self.ir.emit("  br i1 " + cmp + ", label %" + arm_labels[i] + ", label %" + next_check);
-            self.ir.emit(next_check + ":");
+            self.ir.emit(&"  " + cmp + " = icmp eq i64 " + tag + ", " + expected as str);
+            let next_check = self.ir.label(&"match.chk");
+            self.ir.emit(
+                &"  br i1 " + cmp + ", label %" + arm_labels[i] + ", label %" + next_check
+            );
+            self.ir.emit(&next_check + ":");
         }
 
         # no arm matched -> rest or end
         match (m.rest_arm) {
             OptionBlockNode::Some {
-                self.ir.emit("  br label %" + rest_l);
+                self.ir.emit(&"  br label %" + rest_l);
             },
             OptionBlockNode::None {
-                self.emit_diag("true", "Non-exhaustive match: no arm matched.", span, true);
-                self.ir.emit("  br label %" + end_l);
+                self.emit_diag(&"true", &"Non-exhaustive match: no arm matched.", &span, true);
+                self.ir.emit(&"  br label %" + end_l);
             }
         }
 
         for (let i = 0; i < m.match_arms.size(); i += 1) {
             let arm = m.match_arms[i];
-            self.ir.emit(arm_labels[i] + ":");
+            self.ir.emit(&arm_labels[i] + ":");
             self.has_terminator = false;
             let marker = self.push_scope_marker();
             if (arm.value.variant_value matches OptionIdentifierNode::Some(bind)) {
@@ -504,7 +513,7 @@ extend LLVMIRCodegen {
                 let pay_rty = "";
                 if (
                     self.lookup_enum(
-                        arm.value.enum_name.value
+                        &arm.value.enum_name.value
                     ) matches OptionEnumDeclaration::Some(ed)
                 ) {
                     for (let mi = 0; mi < ed.members.size(); mi += 1) {
@@ -518,112 +527,112 @@ extend LLVMIRCodegen {
                         }
                     }
                 }
-                let ptr = self.declare_local(bind.value, pay_ty);
-                self.set_last_local_rty(pay_rty);
+                let ptr = self.declare_local(&bind.value, &pay_ty);
+                self.set_last_local_rty(&pay_rty);
                 if (pay_ty == "ptr") {
                     let pay = self.ir.tmp();
-                    self.ir.emit("  " + pay + " = load ptr, ptr " + pay_p);
+                    self.ir.emit(&"  " + pay + " = load ptr, ptr " + pay_p);
 
                     # The binding owns a reference of its own: the arm may replace
                     # or mutate the matched value (e.g. `x.f = None;`), which would
                     # otherwise free the payload while the binding is still used.
-                    self.emit_retain(pay);
+                    self.emit_retain(&pay);
                     self.mark_last_owned();
-                    self.ir.emit("  store ptr " + pay + ", ptr " + ptr);
+                    self.ir.emit(&"  store ptr " + pay + ", ptr " + ptr);
                 } else {
                     let raw = self.ir.tmp();
-                    self.ir.emit("  " + raw + " = load i64, ptr " + pay_p);
+                    self.ir.emit(&"  " + raw + " = load i64, ptr " + pay_p);
                     if (pay_ty == "i64") {
-                        self.ir.emit("  store i64 " + raw + ", ptr " + ptr);
+                        self.ir.emit(&"  store i64 " + raw + ", ptr " + ptr);
                     } else if (pay_ty == "double") {
                         let d = self.ir.tmp();
-                        self.ir.emit("  " + d + " = bitcast i64 " + raw + " to double");
-                        self.ir.emit("  store double " + d + ", ptr " + ptr);
+                        self.ir.emit(&"  " + d + " = bitcast i64 " + raw + " to double");
+                        self.ir.emit(&"  store double " + d + ", ptr " + ptr);
                     } else {
                         let nr = self.ir.tmp();
-                        self.ir.emit("  " + nr + " = trunc i64 " + raw + " to " + pay_ty);
-                        self.ir.emit("  store " + pay_ty + " " + nr + ", ptr " + ptr);
+                        self.ir.emit(&"  " + nr + " = trunc i64 " + raw + " to " + pay_ty);
+                        self.ir.emit(&"  store " + pay_ty + " " + nr + ", ptr " + ptr);
                     }
                 }
             }
-            self.compile_block(arm.value.block);
+            self.compile_block(&arm.value.block);
             if (!self.has_terminator) {
                 self.emit_release_locals_from(marker);
             }
             self.pop_scope(marker);
             if (!self.has_terminator) {
-                self.ir.emit("  br label %" + end_l);
+                self.ir.emit(&"  br label %" + end_l);
             }
         }
 
         if (m.rest_arm matches OptionBlockNode::Some(b)) {
-            self.ir.emit(rest_l + ":");
+            self.ir.emit(&rest_l + ":");
             self.has_terminator = false;
-            self.compile_block(b);
+            self.compile_block(&b);
             if (!self.has_terminator) {
-                self.ir.emit("  br label %" + end_l);
+                self.ir.emit(&"  br label %" + end_l);
             }
         }
 
-        self.ir.emit(end_l + ":");
+        self.ir.emit(&end_l + ":");
         self.has_terminator = false;
         self.emit_release_locals_from(outer_marker);
         self.pop_scope(outer_marker);
     }
 
-    fn compile_switch(self, SwitchStatement sw): void {
+    fn compile_switch(self, &SwitchStatement sw): void {
         let marker = self.push_scope_marker();
         for (let i = 0; i < sw.expressions.size(); i += 1) {
             if (sw.expressions[i].value.alias matches OptionIdentifierNode::Some(alias)) {
                 let source = sw.expressions[i].value.expression;
-                self.compile_owned(source);
+                self.compile_owned(&source);
                 let alias_ty = self.last_type;
-                let alias_rty = self.expr_rtype(source);
+                let alias_rty = self.expr_rtype(&source);
                 let alias_val = self.last_value;
-                let slot = self.declare_local(alias.value, alias_ty);
-                self.set_last_local_rty(alias_rty);
-                self.store_typed(slot, alias_ty, alias_val, alias_ty);
+                let slot = self.declare_local(&alias.value, &alias_ty);
+                self.set_last_local_rty(&alias_rty);
+                self.store_typed(&slot, &alias_ty, &alias_val, &alias_ty);
                 if (alias_ty == "ptr") {
                     self.mark_last_owned();
                 }
             }
         }
 
-        let after_l = self.ir.label("switch.after");
+        let after_l = self.ir.label(&"switch.after");
         self.break_stack.push(after_l);
         self.loop_marks.push(self.locals.size());
         self.loop_temp_marks.push(self.temps.size());
 
         let n = sw.cases.size();
         for (let i = 0; i < n; i += 1) {
-            let case_l = self.ir.label("switch.case");
+            let case_l = self.ir.label(&"switch.case");
             let next_l = after_l;
             if (i + 1 < n) {
-                next_l = self.ir.label("switch.check");
+                next_l = self.ir.label(&"switch.check");
             }
             let cond_temps = self.temps.size();
-            self.compile_expression(sw.cases[i].value.condition);
+            self.compile_expression(&sw.cases[i].value.condition);
             let cond = self.last_value;
             if (self.last_type != "i1") {
                 let t = self.ir.tmp();
-                self.ir.emit("  " + t + " = icmp ne i64 " + cond + ", 0");
+                self.ir.emit(&"  " + t + " = icmp ne i64 " + cond + ", 0");
                 cond = t;
             }
             self.flush_temps_from(cond_temps);
-            self.ir.emit("  br i1 " + cond + ", label %" + case_l + ", label %" + next_l);
-            self.ir.emit(case_l + ":");
+            self.ir.emit(&"  br i1 " + cond + ", label %" + case_l + ", label %" + next_l);
+            self.ir.emit(&case_l + ":");
             self.has_terminator = false;
-            self.compile_block(sw.cases[i].value.block);
+            self.compile_block(&sw.cases[i].value.block);
             if (!self.has_terminator) {
-                self.ir.emit("  br label %" + next_l);
+                self.ir.emit(&"  br label %" + next_l);
             }
             if (i + 1 < n) {
-                self.ir.emit(next_l + ":");
+                self.ir.emit(&next_l + ":");
                 self.has_terminator = false;
             }
         }
         if (n == 0) {
-            self.ir.emit("  br label %" + after_l);
+            self.ir.emit(&"  br label %" + after_l);
         }
 
         let nb: str[] = [];
@@ -638,15 +647,15 @@ extend LLVMIRCodegen {
         self.loop_marks = nm;
         self.loop_temp_marks = ntm;
 
-        self.ir.emit(after_l + ":");
+        self.ir.emit(&after_l + ":");
         self.has_terminator = false;
         self.emit_release_locals_from(marker);
         self.pop_scope(marker);
     }
 
-    fn compile_statement(self, StatementNode node): void {
+    fn compile_statement(self, &StatementNode node): void {
         let temps_start = self.temps.size();
-        self.compile_statement_inner(node);
+        self.compile_statement_inner(&node);
         if (self.has_terminator) {
             # return / break / continue already released what they needed to.
             self.forget_temps_from(temps_start);
@@ -655,32 +664,32 @@ extend LLVMIRCodegen {
         }
     }
 
-    fn compile_statement_inner(self, StatementNode node): void {
+    fn compile_statement_inner(self, &StatementNode node): void {
         match (node.value) {
             Statement::Declaration(d) {
-                self.compile_declaration(d);
+                self.compile_declaration(&d);
             },
             Statement::Assignment(a) {
-                self.compile_assignment(a);
+                self.compile_assignment(&a);
             },
             Statement::Conditional(s) {
-                self.compile_if(s);
+                self.compile_if(&s);
             },
             Statement::WhileLoop(s) {
-                self.compile_while(s);
+                self.compile_while(&s);
             },
             Statement::ForLoop(s) {
-                self.compile_for(s);
+                self.compile_for(&s);
             },
             Statement::Return(opt) {
                 match (opt) {
                     OptionExpressionNode::Some(expr) {
                         # The caller receives a +1 reference; all locals die here.
-                        self.compile_owned(expr);
+                        self.compile_owned(&expr);
                         self.release_temps_from(0);
                         self.emit_release_locals_from(0);
                         if (self.current_ret_ty == "void") {
-                            self.ir.emit("  ret void");
+                            self.ir.emit(&"  ret void");
                         } else {
                             let v = self.last_value;
                             let from = self.last_type;
@@ -688,55 +697,55 @@ extend LLVMIRCodegen {
                             if (from != to) {
                                 if (from == "ptr" && to == "i64") {
                                     let t = self.ir.tmp();
-                                    self.ir.emit("  " + t + " = ptrtoint ptr " + v + " to i64");
+                                    self.ir.emit(&"  " + t + " = ptrtoint ptr " + v + " to i64");
                                     v = t;
                                 } else if (from == "ptr" && to == "i32") {
                                     let t = self.ir.tmp();
-                                    self.ir.emit("  " + t + " = ptrtoint ptr " + v + " to i64");
+                                    self.ir.emit(&"  " + t + " = ptrtoint ptr " + v + " to i64");
                                     let t2 = self.ir.tmp();
-                                    self.ir.emit("  " + t2 + " = trunc i64 " + t + " to i32");
+                                    self.ir.emit(&"  " + t2 + " = trunc i64 " + t + " to i32");
                                     v = t2;
                                 } else if (from == "i64" && to == "ptr") {
                                     let t = self.ir.tmp();
-                                    self.ir.emit("  " + t + " = inttoptr i64 " + v + " to ptr");
+                                    self.ir.emit(&"  " + t + " = inttoptr i64 " + v + " to ptr");
                                     v = t;
                                 } else if (from == "i64" && to == "i32") {
                                     let t = self.ir.tmp();
-                                    self.ir.emit("  " + t + " = trunc i64 " + v + " to i32");
+                                    self.ir.emit(&"  " + t + " = trunc i64 " + v + " to i32");
                                     v = t;
                                 } else if (from == "i32" && to == "i64") {
                                     let t = self.ir.tmp();
-                                    self.ir.emit("  " + t + " = sext i32 " + v + " to i64");
+                                    self.ir.emit(&"  " + t + " = sext i32 " + v + " to i64");
                                     v = t;
                                 } else if (from == "i1" && to == "i64") {
                                     let t = self.ir.tmp();
-                                    self.ir.emit("  " + t + " = zext i1 " + v + " to i64");
+                                    self.ir.emit(&"  " + t + " = zext i1 " + v + " to i64");
                                     v = t;
                                 } else if (from == "i1" && to == "i32") {
                                     let t = self.ir.tmp();
-                                    self.ir.emit("  " + t + " = zext i1 " + v + " to i32");
+                                    self.ir.emit(&"  " + t + " = zext i1 " + v + " to i32");
                                     v = t;
                                 } else {
                                     # last resort: bitcast if same width-ish
                                     let t = self.ir.tmp();
                                     self.ir.emit(
-                                        "  " + t + " = bitcast " + from + " " + v + " to " + to
+                                        &"  " + t + " = bitcast " + from + " " + v + " to " + to
                                     );
                                     v = t;
                                 }
                             }
-                            self.ir.emit("  ret " + to + " " + v);
+                            self.ir.emit(&"  ret " + to + " " + v);
                         }
                     },
                     OptionExpressionNode::None {
                         self.release_temps_from(0);
                         self.emit_release_locals_from(0);
                         if (self.current_ret_ty == "void") {
-                            self.ir.emit("  ret void");
+                            self.ir.emit(&"  ret void");
                         } else if (self.current_ret_ty == "ptr") {
-                            self.ir.emit("  ret ptr null");
+                            self.ir.emit(&"  ret ptr null");
                         } else {
-                            self.ir.emit("  ret " + self.current_ret_ty + " 0");
+                            self.ir.emit(&"  ret " + self.current_ret_ty + " 0");
                         }
                     }
                 }
@@ -744,54 +753,50 @@ extend LLVMIRCodegen {
             },
             Statement::Break {
                 if (self.break_stack.size() == 0) {
-                    self.error("break outside loop");
+                    self.error(&"break outside loop");
                 } else {
                     let t = self.break_stack[self.break_stack.size() - 1];
                     self.release_temps_from(self.loop_temp_marks[self.loop_temp_marks.size() - 1]);
                     self.emit_release_locals_from(self.loop_marks[self.loop_marks.size() - 1]);
-                    self.ir.emit("  br label %" + t);
+                    self.ir.emit(&"  br label %" + t);
                     self.has_terminator = true;
                 }
             },
             Statement::Continue {
                 if (self.continue_stack.size() == 0) {
-                    self.error("continue outside loop");
+                    self.error(&"continue outside loop");
                 } else {
                     let t = self.continue_stack[self.continue_stack.size() - 1];
                     self.release_temps_from(self.cont_temp_marks[self.cont_temp_marks.size() - 1]);
                     self.emit_release_locals_from(self.cont_marks[self.cont_marks.size() - 1]);
-                    self.ir.emit("  br label %" + t);
+                    self.ir.emit(&"  br label %" + t);
                     self.has_terminator = true;
                 }
             },
             Statement::FunctionCall(call) {
                 # Statement form of call - wrap as expression
-                self.compile_function_call(call);
+                self.compile_function_call(&call);
 
                 # A discarded result still carries a +1 reference. User functions
                 # always return one; builtins only when they return a string/vector.
                 if (self.arc && self.last_type == "ptr") {
-                    self.emit_release(self.last_value);
+                    self.emit_release(&self.last_value);
                 }
             },
             Statement::Match(m) {
-                self.compile_match(m, node.span);
+                self.compile_match(&m, &node.span);
             },
             Statement::Switch(sw) {
-                self.compile_switch(sw);
+                self.compile_switch(&sw);
             },
             Statement::Expression(expr) {
-                self.compile_expression(expr);
+                self.compile_expression(&expr);
 
                 if (self.arc && self.last_type == "ptr") {
-                    self.emit_release(self.last_value);
+                    self.emit_release(&self.last_value);
                 }
             },
             Statement::Import {}
         }
     }
 };
-
-# LLVM requires a '.' in decimal double literals ("1e+20" is rejected).
-# Store value of (rval, rty) into alloca/slot of dst_ty.
-# Every statement releases the temporaries it created once it is done.

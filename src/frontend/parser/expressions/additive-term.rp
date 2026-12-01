@@ -75,7 +75,7 @@ extend Parser {
 
             if (!found_right) {
                 return ResultOptionExpressionNode::Err(self.emit_error(
-                    "Couldn't create multiplicative term while parsing additive term."
+                    &"Couldn't create multiplicative term while parsing additive term."
                 ));
             }
         }

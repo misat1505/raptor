@@ -124,7 +124,7 @@ extend Parser {
                                         match (option_index) {
                                             OptionExpressionNode::None {
                                                 return ResultOptionStatementNode::Err(self.emit_error(
-                                                    "Expected an expression inside '[]' index."
+                                                    &"Expected an expression inside '[]' index."
                                                 ));
                                             },
                                             OptionExpressionNode::Some(index_expression) {
@@ -171,7 +171,7 @@ extend Parser {
                                         match (option_field) {
                                             OptionIdentifierNode::None {
                                                 return ResultOptionStatementNode::Err(self.emit_error(
-                                                    "Expected an identifier after '.'."
+                                                    &"Expected an identifier after '.'."
                                                 ));
                                             },
                                             OptionIdentifierNode::Some(field) {
@@ -259,7 +259,7 @@ extend Parser {
                                 if (option_assign matches OptionToken::Some) {
                                     if (is_expression_like) {
                                         return ResultOptionStatementNode::Err(self.emit_error(
-                                            "Cannot assign a value to expression like statement."
+                                            &"Cannot assign a value to expression like statement."
                                         ));
                                     }
                                     match (self.parse_expression()) {
@@ -270,7 +270,7 @@ extend Parser {
                                             match (option_expr) {
                                                 OptionExpressionNode::None {
                                                     return ResultOptionStatementNode::Err(self.emit_error(
-                                                        "Couldn't create expression while parsing assignment."
+                                                        &"Couldn't create expression while parsing assignment."
                                                     ));
                                                 },
                                                 OptionExpressionNode::Some(expr) {
@@ -325,7 +325,7 @@ extend Parser {
                         if (has_compound) {
                             if (is_expression_like) {
                                 return ResultOptionStatementNode::Err(self.emit_error(
-                                    "Cannot assign a value to expression like statement."
+                                    &"Cannot assign a value to expression like statement."
                                 ));
                             }
                             let operator_consumed = self.consume_must_be(&compound_category);
@@ -341,7 +341,7 @@ extend Parser {
                                     match (option_rhs) {
                                         OptionExpressionNode::None {
                                             return ResultOptionStatementNode::Err(self.emit_error(
-                                                "Couldn't create expression while parsing assignment."
+                                                &"Couldn't create expression while parsing assignment."
                                             ));
                                         },
                                         OptionExpressionNode::Some(rhs) {
@@ -410,7 +410,7 @@ extend Parser {
                                 if (option_paren matches OptionToken::Some) {
                                     if (accessors.size() > 0) {
                                         return ResultOptionStatementNode::Err(self.emit_error(
-                                            "Can't parse method call as statement."
+                                            &"Can't parse method call as statement."
                                         ));
                                     }
                                     let arguments: ArgumentNode[] = [];
@@ -445,7 +445,7 @@ extend Parser {
                         }
 
                         return ResultOptionStatementNode::Err(self.emit_error(
-                            "Couldn't create assignment or call."
+                            &"Couldn't create assignment or call."
                         ));
                     }
                 }

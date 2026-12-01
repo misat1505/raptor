@@ -52,7 +52,7 @@ extend Parser {
 
         if (!found_expression) {
             return ResultOptionStatementNode::Err(self.emit_error(
-                "Expected an expression after 'match ('."
+                &"Expected an expression after 'match ('."
             ));
         }
 
@@ -84,7 +84,7 @@ extend Parser {
                     match (option_rest) {
                         OptionBlockNode::None {
                             return ResultOptionStatementNode::Err(self.emit_error(
-                                "Expected a block after 'rest'."
+                                &"Expected a block after 'rest'."
                             ));
                         },
                         OptionBlockNode::Some(rest_block) {
@@ -126,7 +126,9 @@ extend Parser {
             ResultOptionMatchArmNode::Ok(option_first) {
                 match (option_first) {
                     OptionMatchArmNode::None {
-                        return ResultMatchArmNodeVec::Err(self.emit_error("Expected a match arm."));
+                        return ResultMatchArmNodeVec::Err(self.emit_error(
+                            &"Expected a match arm."
+                        ));
                     },
                     OptionMatchArmNode::Some(first_arm) {
                         match_arms.push(first_arm);
@@ -157,7 +159,7 @@ extend Parser {
                     match (option_next) {
                         OptionMatchArmNode::None {
                             return ResultMatchArmNodeVec::Err(self.emit_error(
-                                "Expected a match arm after ','."
+                                &"Expected a match arm after ','."
                             ));
                         },
                         OptionMatchArmNode::Some(next_arm) {
@@ -215,7 +217,7 @@ extend Parser {
 
         if (!found_variant_name) {
             return ResultOptionMatchArmNode::Err(self.emit_error(
-                "Expected an enum variant name in match arm."
+                &"Expected an enum variant name in match arm."
             ));
         }
 
@@ -235,7 +237,7 @@ extend Parser {
                             match (option_value) {
                                 OptionIdentifierNode::None {
                                     return ResultOptionMatchArmNode::Err(self.emit_error(
-                                        "Expected an identifier inside match arm."
+                                        &"Expected an identifier inside match arm."
                                     ));
                                 },
                                 OptionIdentifierNode::Some(value) {
@@ -264,7 +266,7 @@ extend Parser {
                 match (option_block) {
                     OptionBlockNode::None {
                         return ResultOptionMatchArmNode::Err(self.emit_error(
-                            "Expected a block after match arm."
+                            &"Expected a block after match arm."
                         ));
                     },
                     OptionBlockNode::Some(block) {
@@ -322,7 +324,7 @@ extend Parser {
 
         if (!found_variant_name) {
             return ResultOptionMatchArmNode::Err(self.emit_error(
-                "Expected an enum variant name in match arm."
+                &"Expected an enum variant name in match arm."
             ));
         }
 
@@ -343,7 +345,7 @@ extend Parser {
                             match (option_value) {
                                 OptionIdentifierNode::None {
                                     return ResultOptionMatchArmNode::Err(self.emit_error(
-                                        "Expected an identifier inside match arm."
+                                        &"Expected an identifier inside match arm."
                                     ));
                                 },
                                 OptionIdentifierNode::Some(value) {

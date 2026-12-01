@@ -55,7 +55,7 @@ extend Parser {
 
         if (!found_identifier) {
             return ResultOptionFunctionDeclarationNode::Err(self.emit_error(
-                "Couldn't create identifier while parsing function declaration."
+                &"Couldn't create identifier while parsing function declaration."
             ));
         }
 
@@ -100,7 +100,7 @@ extend Parser {
                 match (option_block) {
                     OptionBlockNode::None {
                         return ResultOptionFunctionDeclarationNode::Err(self.emit_error(
-                            "Couldn't create statement block while parsing function declaration."
+                            &"Couldn't create statement block while parsing function declaration."
                         ));
                     },
                     OptionBlockNode::Some(block) {

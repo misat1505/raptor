@@ -52,7 +52,7 @@ extend Parser {
                     match (option_next) {
                         OptionArgumentNode::None {
                             return ResultArgumentNodeVec::Err(self.emit_error(
-                                "Couldn't create argument while parsing arguments."
+                                &"Couldn't create argument while parsing arguments."
                             ));
                         },
                         OptionArgumentNode::Some(next_argument) {

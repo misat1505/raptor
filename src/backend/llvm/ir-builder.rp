@@ -3,27 +3,37 @@
 # ============================================================
 
 struct IrBuilder {
-    str[] header,
-    str[] lines,
-    str[] globals,
+    StringBuilder header,
+    StringBuilder lines,
+    StringBuilder globals,
     i64 tmp_id,
     i64 str_id,
     i64 label_id
 
     fn new(): IrBuilder {
-        return IrBuilder { header: [], lines: [], globals: [], tmp_id: 0, str_id: 0, label_id: 0 };
+        return IrBuilder {
+            header: StringBuilder.new(),
+            lines: StringBuilder.new(),
+            globals: StringBuilder.new(),
+            tmp_id: 0,
+            str_id: 0,
+            label_id: 0
+        };
     }
 
     fn emit_header(self, &str line): void {
-        self.header.push(line);
+        self.header.push_str(&line);
+        self.header.push_char('\n');
     }
 
     fn emit(self, &str line): void {
-        self.lines.push(line);
+        self.lines.push_str(&line);
+        self.lines.push_char('\n');
     }
 
     fn emit_global(self, &str line): void {
-        self.globals.push(line);
+        self.globals.push_str(&line);
+        self.globals.push_char('\n');
     }
 
     fn tmp(self): str {
@@ -110,49 +120,18 @@ struct IrBuilder {
         return name;
     }
 
-    fn join_lines(&str[] parts): str {
-        let cur: str[] = [];
-        for (let i = 0; i < parts.size(); i += 1) {
-            cur.push(parts[i] + "\n");
-        }
-        if (cur.size() == 0) {
-            return "";
-        }
-        while (cur.size() > 1) {
-            let next: str[] = [];
-            let n = cur.size();
-            let i = 0;
-            while (i < n) {
-                if (i + 1 < n) {
-                    next.push(cur[i] + cur[i + 1]);
-                } else {
-                    next.push(cur[i]);
-                }
-                i += 2;
-            }
-            cur = next;
-        }
-        return cur[0];
-    }
-
     fn finish(self): str {
-        let parts: str[] = [];
-        for (let i = 0; i < self.header.size(); i += 1) {
-            parts.push(self.header[i]);
+        let combined = StringBuilder.new();
+        combined.push_builder(&self.header);
+        if (self.header.data.size() > 0) {
+            combined.push_char('\n');
         }
-        if (self.header.size() > 0) {
-            parts.push("");
+        combined.push_builder(&self.globals);
+        if (self.header.data.size() > 0) {
+            combined.push_char('\n');
         }
-        for (let i = 0; i < self.globals.size(); i += 1) {
-            parts.push(self.globals[i]);
-        }
-        if (self.globals.size() > 0) {
-            parts.push("");
-        }
-        for (let i = 0; i < self.lines.size(); i += 1) {
-            parts.push(self.lines[i]);
-        }
-        return IrBuilder.join_lines(&parts);
+        combined.push_builder(&self.lines);
+        return combined.to_string();
     }
 
     fn emit_arc_runtime(self): void {

@@ -220,66 +220,66 @@ struct SemanticChecker {
         if (!self.in_focus(&derive.span)) {
             return;
         }
-        let snake = to_snake_case(identifier_name);
+        let snake = to_snake_case(&identifier_name);
 
         if (derive.value == "Debug") {
-            let contents =
-                "Generates functionality for formatting `"
-                    + identifier_name
-                    + "` as a human-readable string.\n\n"
-                    + "```raptor\n"
-                    + "fn "
-                    + snake
-                    + "_debug(&"
-                    + identifier_name
-                    + " value): str\n"
-                    + "```\n\n"
-                    + "```raptor\n"
-                    + "fn "
-                    + identifier_name
-                    + ".debug(self): str\n"
-                    + "```";
-            self.hovers.push(HoverInfo { span: derive.span, contents });
+            let contents = StringBuilder.new();
+            contents.push_str(&"Generates functionality for formatting `");
+            contents.push_str(&identifier_name);
+            contents.push_str(&"` as a human-readable string.\n\n");
+            contents.push_str(&"```raptor\n");
+            contents.push_str(&"fn ");
+            contents.push_str(&snake);
+            contents.push_str(&"_debug(&");
+            contents.push_str(&identifier_name);
+            contents.push_str(&" value): str\n");
+            contents.push_str(&"```\n\n");
+            contents.push_str(&"```raptor\n");
+            contents.push_str(&"fn ");
+            contents.push_str(&identifier_name);
+            contents.push_str(&".debug(self): str\n");
+            contents.push_str(&"```");
+            self.hovers.push(HoverInfo { span: derive.span, contents: contents.to_string() });
         } else if (derive.value == "Json") {
-            let contents =
-                "Generates functionality for serializing `"
-                    + identifier_name
-                    + "` into a JSON string.\n\n"
-                    + "```raptor\n"
-                    + "fn "
-                    + snake
-                    + "_json_encode(&"
-                    + identifier_name
-                    + " value): str\n"
-                    + "```\n\n"
-                    + "```raptor\n"
-                    + "fn "
-                    + identifier_name
-                    + ".json_encode(self): str\n"
-                    + "```";
-            self.hovers.push(HoverInfo { span: derive.span, contents });
+            let contents = StringBuilder.new();
+            contents.push_str(&"Generates functionality for serializing `");
+            contents.push_str(&identifier_name);
+            contents.push_str(&"` into a JSON string.\n\n");
+            contents.push_str(&"```raptor\n");
+            contents.push_str(&"fn ");
+            contents.push_str(&snake);
+            contents.push_str(&"_json_encode(&");
+            contents.push_str(&identifier_name);
+            contents.push_str(&" value): str\n");
+            contents.push_str(&"```\n\n");
+            contents.push_str(&"```raptor\n");
+            contents.push_str(&"fn ");
+            contents.push_str(&identifier_name);
+            contents.push_str(&".json_encode(self): str\n");
+            contents.push_str(&"```");
+            self.hovers.push(HoverInfo { span: derive.span, contents: contents.to_string() });
         } else if (derive.value == "Clone") {
-            let contents =
-                "Generates functionality for recursively cloning `"
-                    + identifier_name
-                    + "` and its fields.\n\n"
-                    + "```raptor\n"
-                    + "fn "
-                    + snake
-                    + "_clone(&"
-                    + identifier_name
-                    + " value): "
-                    + identifier_name
-                    + "\n"
-                    + "```\n\n"
-                    + "```raptor\n"
-                    + "fn "
-                    + identifier_name
-                    + ".clone(self): "
-                    + identifier_name
-                    + "\n"
-                    + "```";
-            self.hovers.push(HoverInfo { span: derive.span, contents });
+            let contents = StringBuilder.new();
+            contents.push_str(&"Generates functionality for recursively cloning `");
+            contents.push_str(&identifier_name);
+            contents.push_str(&"` and its fields.\n\n");
+            contents.push_str(&"```raptor\n");
+            contents.push_str(&"fn ");
+            contents.push_str(&snake);
+            contents.push_str(&"_clone(&");
+            contents.push_str(&identifier_name);
+            contents.push_str(&" value): ");
+            contents.push_str(&identifier_name);
+            contents.push_str(&"\n");
+            contents.push_str(&"```\n\n");
+            contents.push_str(&"```raptor\n");
+            contents.push_str(&"fn ");
+            contents.push_str(&identifier_name);
+            contents.push_str(&".clone(self): ");
+            contents.push_str(&identifier_name);
+            contents.push_str(&"\n");
+            contents.push_str(&"```");
+            self.hovers.push(HoverInfo { span: derive.span, contents: contents.to_string() });
         }
     }
 

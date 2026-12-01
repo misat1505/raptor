@@ -78,7 +78,7 @@ extend MacroExpander {
                     return true;
                 }
 
-                let debug_fn_name = to_snake_case(dependency_type) + "_debug";
+                let debug_fn_name = to_snake_case(&dependency_type) + "_debug";
 
                 if (
                     MacroExpander.function_exists(&program, debug_fn_name)

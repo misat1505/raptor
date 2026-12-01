@@ -1457,6 +1457,27 @@ extend LLVMIRCodegen {
                 arg_fresh.push("0");
                 continue;
             }
+
+            # `&s` lends the string out for writing: a slot that may still hold an
+            # immortal literal must hold a private copy first.
+            if (arg_ref) {
+                if (call.arguments[i].value.value.value matches Expression::Variable(uname)) {
+                    let ui = self.find_local(&uname);
+                    if (ui >= 0) {
+                        if (self.locals[ui].maybe_const) {
+                            let shared = self.ir.tmp();
+                            self.ir.emit(
+                                &"  " + shared + " = load ptr, ptr " + self.locals[ui].ptr
+                            );
+                            let unique = self.ir.tmp();
+                            self.ir.emit(
+                                &"  " + unique + " = call ptr @rt_str_unique(ptr " + shared + ")"
+                            );
+                            self.ir.emit(&"  store ptr " + unique + ", ptr " + self.locals[ui].ptr);
+                        }
+                    }
+                }
+            }
             self.compile_expression(&call.arguments[i].value.value);
             let arg_copy = "";
             if (!arg_ref && self.last_type == "ptr") {
@@ -2498,6 +2519,98 @@ extend LLVMIRCodegen {
         }
     }
 
+    fn collect_concat_operands(self, &ExpressionNode e, &ExpressionNode[] out): void {
+        if (e.value matches Expression::Addition(bin)) {
+            if (self.expr_rtype(&e) == "str") {
+                self.collect_concat_operands(&bin.left, &out);
+                out.push(bin.right);
+                return;
+            }
+        }
+        out.push(e);
+    }
+
+    fn compile_concat_chain(self, &ExpressionNode node): bool {
+        if (self.expr_rtype(&node) != "str") {
+            return false;
+        }
+        let ops: ExpressionNode[] = [];
+        self.collect_concat_operands(&node, &ops);
+        if (ops.size() < 3) {
+            return false;
+        }
+
+        let ptrs: str[] = [];
+        let lens: str[] = [];
+        let fresh: str[] = [];
+        let total = "";
+        for (let i = 0; i < ops.size(); i += 1) {
+            self.compile_expression(&ops[i]);
+            let v = self.last_value;
+            let t = self.last_type;
+            let sp = v;
+            if (t != "ptr" && self.expr_rtype(&ops[i]) == "char") {
+                sp = self.char_to_str(&v);
+            } else {
+                sp = self.to_str_value(&v, &t);
+            }
+            ptrs.push(sp);
+
+            # Converted numbers / chars and fresh strings are temporaries to drop.
+            if (t != "ptr" || !LLVMIRCodegen.expr_is_borrowed(&ops[i])) {
+                fresh.push("1");
+            } else {
+                fresh.push("0");
+            }
+            let ln = self.str_size(&sp);
+            lens.push(ln);
+            if (i == 0) {
+                total = ln;
+            } else {
+                let sum = self.ir.tmp();
+                self.ir.emit(&"  " + sum + " = add i64 " + total + ", " + ln);
+                total = sum;
+            }
+        }
+
+        let buf = self.alloc_str(&total);
+        let bufd = self.str_data(&buf);
+        let off = "";
+        for (let i = 0; i < ops.size(); i += 1) {
+            let dst = bufd;
+            if (i > 0) {
+                dst = self.ir.tmp();
+                self.ir.emit(&"  " + dst + " = getelementptr i8, ptr " + bufd + ", i64 " + off);
+            }
+            self.ir.emit(
+                &"  "
+                    + self.ir.tmp()
+                    + " = call ptr @memcpy(ptr "
+                    + dst
+                    + ", ptr "
+                    + self.str_data(&ptrs[i])
+                    + ", i64 "
+                    + lens[i]
+                    + ")"
+            );
+            if (i == 0) {
+                off = lens[0];
+            } else if (i + 1 < ops.size()) {
+                let next = self.ir.tmp();
+                self.ir.emit(&"  " + next + " = add i64 " + off + ", " + lens[i]);
+                off = next;
+            }
+        }
+
+        for (let i = 0; i < ops.size(); i += 1) {
+            if (fresh[i] == "1") {
+                self.emit_release(&ptrs[i]);
+            }
+        }
+        self.set_last(&buf, &"ptr");
+        return true;
+    }
+
     fn compile_expression(self, &ExpressionNode node): void {
         match (node.value) {
             Expression::Literal(lit) {
@@ -2516,6 +2629,9 @@ extend LLVMIRCodegen {
                 self.set_last(&tmp, &v.ty);
             },
             Expression::Addition(bin) {
+                if (self.compile_concat_chain(&node)) {
+                    return;
+                }
                 self.compile_expression(&bin.left);
                 let lv = self.last_value;
                 let lt = self.last_type;
@@ -2770,3 +2886,10 @@ extend LLVMIRCodegen {
         self.set_last(&r, &"i1");
     }
 };
+
+# Operands of a left-nested `a + b + c + ...` whose result is a str, in source
+# order. Anything that is not such an addition is a single operand.
+# `a + b + c + ...` (3+ operands, str result): measure every operand first, then
+# allocate the result ONCE and copy each piece into place. The naive lowering
+# allocated, filled and freed one intermediate string per `+`.
+# Returns false (and emits nothing) when the expression is not such a chain.

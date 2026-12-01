@@ -168,6 +168,34 @@ extend LLVMIRCodegen {
             self.ir.emit(&lines[i]);
         }
 
+        if (self.arc) {
+            # A string slot that may still hold an immortal literal (refcount < 0)
+            # or a shared one is replaced by a private copy before it is written to
+            # in place; a string we already own alone (refcount 1) is returned as is.
+            let uniq: str[] = [
+                "define ptr @rt_str_unique(ptr %s) {",
+                "entry:",
+                "  %isnull = icmp eq ptr %s, null",
+                "  br i1 %isnull, label %same, label %chk",
+                "chk:",
+                "  %rcp = getelementptr i8, ptr %s, i64 -16",
+                "  %rc = load i64, ptr %rcp",
+                "  %one = icmp eq i64 %rc, 1",
+                "  br i1 %one, label %same, label %cp",
+                "same:",
+                "  ret ptr %s",
+                "cp:",
+                "  %n = call ptr @rt_str_copy(ptr %s)",
+                "  call void @rt_release(ptr %s)",
+                "  ret ptr %n",
+                "}",
+                ""
+            ];
+            for (let i = 0; i < uniq.size(); i += 1) {
+                self.ir.emit(&uniq[i]);
+            }
+        }
+
         # ---- one copy function per struct ----
         for (let t = 0; t < self.program.declared_types.size(); t += 1) {
             if (self.program.declared_types[t].value matches DeclaredType::Struct(sd)) {

@@ -16,7 +16,8 @@ struct CompilerVar {
     str ptr,
     str ty,
     str rty,
-    bool owned
+    bool owned,
+    bool maybe_const
 };
 
 # Raptor-level type name of the variable: "str", a struct name, or "" when
@@ -133,7 +134,7 @@ struct LLVMIRCodegen {
         self.local_id += 1;
         let ptr = "%" + name + "." + n as str + ".addr";
         self.allocas.push("  " + ptr + " = alloca " + ty);
-        self.locals.push(CompilerVar { name, ptr, ty, rty: "", owned: false });
+        self.locals.push(CompilerVar { name, ptr, ty, rty: "", owned: false, maybe_const: false });
         return ptr;
     }
 
@@ -764,3 +765,7 @@ struct LLVMIRCodegen {
         self.forget_temps_from(start);
     }
 };
+
+# ARC only: the slot may point at an immortal string literal that was bound
+# without a private copy. It must be made unique (rt_str_unique) before an
+# in-place write or before it is lent out as `&`, and it is never moved out.

@@ -75,7 +75,8 @@ extend LLVMIRCodegen {
                         ptr: "%" + p.value.identifier.value + ".arg",
                         ty,
                         rty: p.value.parameter_type.value.llvm_type_rname(),
-                        owned: false
+                        owned: false,
+                        maybe_const: false
                     }
                 );
                 continue;

@@ -3,7 +3,7 @@ enum OptionStr derives Debug, Clone, Json {
     None
 };
 
-struct Position derives Debug, Clone, Json {
+struct Position derives Debug, Json {
     i64 line,
     i64 column,
     i64 offset,
@@ -15,6 +15,15 @@ struct Position derives Debug, Clone, Json {
             prefix = path + ":";
         }
         return prefix + self.line as str + ":" + self.column as str;
+    }
+
+    fn clone(self): Position {
+        return Position {
+            line: self.line,
+            column: self.column,
+            offset: self.offset,
+            filename: self.filename
+        };
     }
 
     fn new(i64 line, i64 column, i64 offset, OptionStr filename): Position {
@@ -33,24 +42,3 @@ struct Position derives Debug, Clone, Json {
         return Position { line: 0, column: 0, offset: 0, filename: OptionStr::None };
     }
 };
-
-
-fn position_display(&Position position): str {
-    let prefix = "";
-    if (position.filename matches OptionStr::Some(path)) {
-        prefix = path + ":";
-    }
-    return prefix + position.line as str + ":" + position.column as str;
-}
-
-fn position_new(i64 line, i64 column, i64 offset, OptionStr filename): Position {
-    return Position { line, column, offset, filename };
-}
-
-fn position_location(&Position position): str {
-    let location = "<input>";
-    if (position.filename matches OptionStr::Some(path)) {
-        location = path;
-    }
-    return location + ":" + position.line as str + ":" + position.column as str;
-}

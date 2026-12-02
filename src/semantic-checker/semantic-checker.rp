@@ -345,7 +345,7 @@ struct SemanticChecker {
                                 self.enum_hover(&name, &span);
                             }
                         }
-                        return ResultType::Ok(Type::Unresolved(name));
+                        return ResultType::Ok(ty);
                     }
                 }
 
@@ -362,8 +362,9 @@ struct SemanticChecker {
                     ResultType::Err(e) {
                         return ResultType::Err(e);
                     },
-                    ResultType::Ok(ri) {
-                        return ResultType::Ok(Type::Vector(ri));
+                    ResultType::Ok {
+                        # Resolving never changes a type, so the original is returned as is.
+                        return ResultType::Ok(ty);
                     }
                 }
             },

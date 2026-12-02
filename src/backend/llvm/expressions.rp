@@ -966,7 +966,7 @@ extend LLVMIRCodegen {
 
         self.ir.emit(&grow_l + ":");
         let new_cap = self.ir.tmp();
-        self.ir.emit(&"  " + new_cap + " = add i64 " + cap + ", 8");
+        self.ir.emit(&"  " + new_cap + " = shl i64 " + cap + ", 1");
         let z = self.ir.tmp();
         self.ir.emit(&"  " + z + " = icmp eq i64 " + cap + ", 0");
         let nc2 = self.ir.tmp();
@@ -1017,7 +1017,7 @@ extend LLVMIRCodegen {
 
         self.ir.emit(&grow_l + ":");
         let new_cap = self.ir.tmp();
-        self.ir.emit(&"  " + new_cap + " = add i64 " + cap + ", 8");
+        self.ir.emit(&"  " + new_cap + " = shl i64 " + cap + ", 1");
         let z = self.ir.tmp();
         self.ir.emit(&"  " + z + " = icmp eq i64 " + cap + ", 0");
         let nc2 = self.ir.tmp();
@@ -1095,6 +1095,18 @@ extend LLVMIRCodegen {
 
     fn compile_enum_literal(self, &EnumLiteralExpression el): void {
         let tag = self.enum_variant_tag(&el.enum_name.value, &el.variant_name.value);
+        if (el.variant_value matches OptionExpressionNode::None) {
+            # No payload: share one immortal constant object (see unit_enum_global).
+            let g = self.ir.unit_enum_global(&el.enum_name.value, tag, self.arc);
+            if (self.arc) {
+                let obj = self.ir.tmp();
+                self.ir.emit(&"  " + obj + " = getelementptr i8, ptr " + g + ", i64 16");
+                self.set_last(&obj, &"ptr");
+            } else {
+                self.set_last(&g, &"ptr");
+            }
+            return;
+        }
         let p = self.alloc_bytes(&"24", &self.enum_drop_ref(&el.enum_name.value));
         let rc_g = self.ir.tmp();
         self.ir.emit(&"  " + rc_g + " = getelementptr i8, ptr " + p + ", i64 0");

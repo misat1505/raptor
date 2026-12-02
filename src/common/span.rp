@@ -17,12 +17,3 @@ struct Span derives Debug, Clone, Json {
         return Span.new(&Position.default(), &Position.default());
     }
 };
-
-
-fn span_new(Position start, Position end): Span {
-    return Span { start, end };
-}
-
-fn span_join(Span start, Span end): Span {
-    return span_new(start.start, end.end);
-}

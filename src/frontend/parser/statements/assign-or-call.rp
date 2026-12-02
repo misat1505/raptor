@@ -234,9 +234,9 @@ extend Parser {
                                                     accessors.push(
                                                         AccessorNode {
                                                             value: Accessor::Field(field),
-                                                            span: span_new(
-                                                                dot_token.span.start,
-                                                                field.span.end
+                                                            span: Span.new(
+                                                                &dot_token.span.start,
+                                                                &field.span.end
                                                             )
                                                         }
                                                     );

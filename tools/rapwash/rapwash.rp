@@ -92,7 +92,7 @@ fn format_file(
 
     let lexer_options = LexerOptions { max_comment_length, max_identifier_length };
 
-    let src = LazyStreamReader.new(content, OptionStr::Some(filename));
+    let src = LazyStreamReader.new(&content, &OptionStr::Some(filename));
     let lexer = Lexer.new(&src, &lexer_options);
 
     match (Parser.new(&lexer)) {

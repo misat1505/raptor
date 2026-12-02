@@ -30,6 +30,29 @@ struct Timeval {
     i64 usec
 };
 
+# ---- JSON output ------------------------------------------------------------------------
+#
+# Payload size is dominated by hovers / definitions (tens of thousands of spans), so they are
+# written straight into one `char[]` buffer: no per-span StringBuilder, no per-span escaped file
+# name, digits are pushed one by one instead of going through `as str`. Strings are widened to a
+# `char[]` once (`s[i]` on a `str` runs strlen(s) for the bounds check, so looping over a `str`
+# is O(n^2)).
+
+struct JsonOut {
+    char[] buf,
+    bool stream
+};
+
+# Appends `s` as a JSON string literal (quotes included).
+
+# Every file named by a hover / definition span gets an index into the payload's "files"
+# table, so the (long) path is written once instead of once per span.
+struct FileTable {
+    str[] files,
+    str last_file,
+    i64 last_index
+};
+
 
 extern fn write(i32 fd, str buf, i64 n): i64 as c_write;
 extern fn quick_exit(i32 code): void;
@@ -122,7 +145,7 @@ fn parse_cli(): LspCli {
                 fatal(a + " requires a path.");
                 return opts;
             }
-            opts.focus = ImportResolver.normalize_path(args[i]);
+            opts.focus = ImportResolver.normalize_path(&args[i]);
             i += 1;
             continue;
         }
@@ -174,19 +197,7 @@ fn parse_cli(): LspCli {
     return opts;
 }
 
-# ---- JSON output ------------------------------------------------------------------------
-#
-# Payload size is dominated by hovers / definitions (tens of thousands of spans), so they are
-# written straight into one `char[]` buffer: no per-span StringBuilder, no per-span escaped file
-# name, digits are pushed one by one instead of going through `as str`. Strings are widened to a
-# `char[]` once (`s[i]` on a `str` runs strlen(s) for the bounds check, so looping over a `str`
-# is O(n^2)).
-
-struct JsonOut {
-    char[] buf,
-    # stdout mode: flush the buffer in chunks instead of holding the whole (multi-MB) payload
-    bool stream
-};
+# stdout mode: flush the buffer in chunks instead of holding the whole (multi-MB) payload
 
 fn jo_flush_if_big(&JsonOut o): void {
     if (o.stream && o.buf.size() > 262144) {
@@ -240,7 +251,6 @@ fn jo_escape_chars(&JsonOut o, &char[] chars): void {
     }
 }
 
-# Appends `s` as a JSON string literal (quotes included).
 fn jo_string(&JsonOut o, str s): void {
     let chars = str_to_char_vector(&s);
     o.buf.push('\"');
@@ -334,14 +344,6 @@ fn lsp_definition_info_json_encode(&DefinitionInfo d): StringBuilder {
 fn push_diag(&LspDiagnostic[] out, ErrorSeverity level, str message, str phase, Span span): void {
     out.push(LspDiagnostic { severity: severity_json(level), message, phase, span });
 }
-
-# Every file named by a hover / definition span gets an index into the payload's "files"
-# table, so the (long) path is written once instead of once per span.
-struct FileTable {
-    str[] files,
-    str last_file,
-    i64 last_index
-};
 
 fn file_table_index(&FileTable t, str file): i64 {
     if (t.last_index >= 0 && file == t.last_file) {
@@ -460,7 +462,7 @@ fn emit_payload(
     &DefinitionInfo[] definitions
 ): void {
     let stream = opts.to_stdout && opts.out_path.size() == 0;
-    let o = JsonOut { buf: [], stream: stream };
+    let o = JsonOut { buf: [], stream };
     build_payload_into(&o, ok, &diagnostics, &hovers, &definitions);
     let payload = char_vector_to_str(&o.buf);
     if (stream) {
@@ -484,7 +486,7 @@ fn default_lexer_options(): LexerOptions {
 }
 
 fn parse_source(str source, str path, LexerOptions lexer_options, str focus): ResultProgram {
-    let src = LazyStreamReader.new(source, OptionStr::Some(path));
+    let src = LazyStreamReader.new(&source, &OptionStr::Some(path));
     let lexer = Lexer.new(&src, &lexer_options);
     match (Parser.new(&lexer)) {
         ResultParser::Err(err) {
@@ -492,7 +494,7 @@ fn parse_source(str source, str path, LexerOptions lexer_options, str focus): Re
         },
         ResultParser::Ok(parser) {
             # Skeleton mode: only the focus file needs function bodies (see --focus).
-            if (focus != "" && ImportResolver.normalize_path(path) != focus) {
+            if (focus != "" && ImportResolver.normalize_path(&path) != focus) {
                 parser.set_skip_bodies(true);
             }
             return parser.parse();
@@ -501,8 +503,8 @@ fn parse_source(str source, str path, LexerOptions lexer_options, str focus): Re
 }
 
 fn empty_span_at_file(str path): Span {
-    let pos = position_new(1, 1, 0, OptionStr::Some(path));
-    return span_new(pos, pos);
+    let pos = Position.new(1, 1, 0, OptionStr::Some(path));
+    return Span.new(&pos, &pos);
 }
 
 # The path the analyzed source claims to live at: `--as` if given, otherwise
@@ -516,9 +518,9 @@ fn logical_path(&LspCli opts): str {
 
 # Index of the `--overlay` entry for `path` (compared normalized), or -1.
 fn overlay_index(&LspCli opts, str path): i64 {
-    let target = ImportResolver.normalize_path(path);
+    let target = ImportResolver.normalize_path(&path);
     for (let i = 0; i < opts.overlay_paths.size(); i += 1) {
-        if (ImportResolver.normalize_path(opts.overlay_paths[i]) == target) {
+        if (ImportResolver.normalize_path(&opts.overlay_paths[i]) == target) {
             return i;
         }
     }
@@ -561,11 +563,11 @@ fn analyze_and_emit(&LspCli opts): void {
         },
         ResultProgram::Ok(parsed) {
             let resolver = ImportResolver.new(&lexer_options);
-            resolver.set_skeleton_except(opts.focus);
+            resolver.set_skeleton_except(&opts.focus);
             for (let k = 0; k < opts.overlay_paths.size(); k += 1) {
-                resolver.add_overlay(opts.overlay_paths[k], read_file(opts.overlay_files[k]));
+                resolver.add_overlay(&opts.overlay_paths[k], &read_file(opts.overlay_files[k]));
             }
-            match (resolver.resolve(logical_path(&opts), &parsed)) {
+            match (resolver.resolve(&logical_path(&opts), &parsed)) {
                 ResultProgram::Err(err) {
                     push_diag(&diagnostics, err.level, err.message, "import", err.span);
                     emit_payload(&opts, false, &diagnostics, &hovers, &definitions);
@@ -588,10 +590,11 @@ fn analyze_and_emit(&LspCli opts): void {
 
                     if (!opts.is_unsafe) {
                         let checker = SemanticChecker.new();
+
                         # With `--focus` the checker skips function bodies of other files and
                         # records hovers / definitions only for the focus file: nothing else
                         # is shown by the editor.
-                        checker.set_focus(opts.focus);
+                        checker.set_focus(&opts.focus);
                         checker.check(&program);
 
                         for (let i = 0; i < checker.errors.size(); i += 1) {

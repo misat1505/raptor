@@ -220,20 +220,12 @@ struct SemanticChecker {
         if (!self.in_focus(&derive.span)) {
             return;
         }
-        let snake = to_snake_case(&identifier_name);
 
         if (derive.value == "Debug") {
             let contents = StringBuilder.new();
             contents.push_str(&"Generates functionality for formatting `");
             contents.push_str(&identifier_name);
             contents.push_str(&"` as a human-readable string.\n\n");
-            contents.push_str(&"```raptor\n");
-            contents.push_str(&"fn ");
-            contents.push_str(&snake);
-            contents.push_str(&"_debug(&");
-            contents.push_str(&identifier_name);
-            contents.push_str(&" value): str\n");
-            contents.push_str(&"```\n\n");
             contents.push_str(&"```raptor\n");
             contents.push_str(&"fn ");
             contents.push_str(&identifier_name);
@@ -247,13 +239,6 @@ struct SemanticChecker {
             contents.push_str(&"` into a JSON string.\n\n");
             contents.push_str(&"```raptor\n");
             contents.push_str(&"fn ");
-            contents.push_str(&snake);
-            contents.push_str(&"_json_encode(&");
-            contents.push_str(&identifier_name);
-            contents.push_str(&" value): str\n");
-            contents.push_str(&"```\n\n");
-            contents.push_str(&"```raptor\n");
-            contents.push_str(&"fn ");
             contents.push_str(&identifier_name);
             contents.push_str(&".json_encode(self): str\n");
             contents.push_str(&"```");
@@ -263,15 +248,6 @@ struct SemanticChecker {
             contents.push_str(&"Generates functionality for recursively cloning `");
             contents.push_str(&identifier_name);
             contents.push_str(&"` and its fields.\n\n");
-            contents.push_str(&"```raptor\n");
-            contents.push_str(&"fn ");
-            contents.push_str(&snake);
-            contents.push_str(&"_clone(&");
-            contents.push_str(&identifier_name);
-            contents.push_str(&" value): ");
-            contents.push_str(&identifier_name);
-            contents.push_str(&"\n");
-            contents.push_str(&"```\n\n");
             contents.push_str(&"```raptor\n");
             contents.push_str(&"fn ");
             contents.push_str(&identifier_name);

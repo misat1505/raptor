@@ -2,7 +2,7 @@ fn tcp_read_all(i64 socket): str {
     let result = "";
     while (true) {
         let chunk = tcp_read(socket);
-        if (str_len(chunk) == 0) {
+        if (chunk.size() == 0) {
             break;
         }
         result += chunk;

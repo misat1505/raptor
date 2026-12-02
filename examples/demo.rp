@@ -8,6 +8,20 @@ struct Timestamp derives Debug {
     i64 day,
     i64 month,
     i64 year
+
+    fn pretty(self): str {
+        let day = self.day as str;
+        if (self.day < 10) {
+            day = "0" + self.day as str;
+        }
+
+        let month = self.month as str;
+        if (self.month < 10) {
+            month = "0" + self.month as str;
+        }
+
+        return day as str + "-" + month as str + "-" + self.year as str;
+    }
 };
 
 enum Role derives Debug {
@@ -21,21 +35,6 @@ struct User derives Debug {
     AccountStatus status,
     Role role
 };
-
-
-fn pretty_timestamp(&Timestamp timestamp): str {
-    let day = timestamp.day as str;
-    if (timestamp.day < 10) {
-        day = "0" + timestamp.day as str;
-    }
-
-    let month = timestamp.month as str;
-    if (timestamp.month < 10) {
-        month = "0" + timestamp.month as str;
-    }
-
-    return day as str + "-" + month as str + "-" + timestamp.year as str;
-}
 
 
 let users = [
@@ -54,13 +53,13 @@ let users = [
 
 let idx = 2;
 if (users[idx].status matches AccountStatus::Deleted(timestamp)) {
-    println(pretty_timestamp(&timestamp));
+    println(timestamp.pretty());
 } else {
     println(
-        account_status_debug(&users[idx].status) + " doesn't contain data of type 'Timestamp'."
+        users[idx].status.debug() + " doesn't contain data of type 'Timestamp'."
     );
 }
 
-for (let i = 0; i < vector_size(&users); i += 1) {
-    println(user_debug(&users[i]));
+for (let i = 0; i < users.size(); i += 1) {
+    println(users[i].debug());
 }

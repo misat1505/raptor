@@ -1,22 +1,25 @@
 fn print_board(&char[][] board): void {
-    print("\e[2J\e[H");
+    let sb = StringBuilder.new();
+    sb.push_char_vector(&[(27 as u8) as char, '[', '2', 'J', (27 as u8) as char, '[', 'H']);
 
-    for (let i = 0; i < vector_size(&board); i += 1) {
-        for (let j = 0; j < vector_size(&board[0]); j += 1) {
-            print(board[i][j] as str);
+    for (let i = 0; i < board.size(); i += 1) {
+        for (let j = 0; j < board[0].size(); j += 1) {
+            sb.push_char(board[i][j]);
         }
 
-        println("");
+        sb.push_char('\n');
     }
+
+    print(sb.to_string());
 }
 
 fn next_state(&char[][] board): char[][] {
     let next_board: char[][] = [];
 
-    for (let i = 0; i < vector_size(&board); i += 1) {
+    for (let i = 0; i < board.size(); i += 1) {
         let row = board[i];
         let next_state_row: char[] = [];
-        for (let j = 0; j < vector_size(&row); j += 1) {
+        for (let j = 0; j < row.size(); j += 1) {
             let current_cell = board[i][j];
 
             let alive_neighbours = 0;
@@ -26,8 +29,8 @@ fn next_state(&char[][] board): char[][] {
                 for (let dy = -1; dy <= 1; dy += 1) {
                     let x = j + dx;
                     let y = i + dy;
-                    let is_x_in_bounds = x >= 0 && x < vector_size(&row);
-                    let is_y_in_bounds = y >= 0 && y < vector_size(&board);
+                    let is_x_in_bounds = x >= 0 && x < row.size();
+                    let is_y_in_bounds = y >= 0 && y < board.size();
                     let is_current_cell = dx == 0 && dy == 0;
                     let is_valid_neighbour = is_x_in_bounds && is_y_in_bounds && !is_current_cell;
                     if (is_valid_neighbour) {
@@ -42,20 +45,20 @@ fn next_state(&char[][] board): char[][] {
 
             if (current_cell == '.') {
                 if (alive_neighbours == 3) {
-                    vector_push(&next_state_row, '#');
+                    next_state_row.push('#');
                 } else {
-                    vector_push(&next_state_row, '.');
+                    next_state_row.push('.');
                 }
             } else if (current_cell == '#') {
                 if (alive_neighbours == 2 || alive_neighbours == 3) {
-                    vector_push(&next_state_row, '#');
+                    next_state_row.push('#');
                 } else {
-                    vector_push(&next_state_row, '.');
+                    next_state_row.push('.');
                 }
             }
         }
 
-        vector_push(&next_board, next_state_row);
+        next_board.push(next_state_row);
     }
 
     return next_board;
@@ -70,14 +73,6 @@ fn game_of_life(&char[][] board): void {
     }
 }
 
-
-# let board1 = [
-#   ['.', '.', '.', '.', '.'],
-#   ['.', '.', '#', '.', '.'],
-#   ['.', '.', '#', '.', '.'],
-#   ['.', '.', '#', '.', '.'],
-#   ['.', '.', '.', '.', '.']
-# ];
 
 let board2 = [
     ['.', '#', '.', '.', '.', '.', '.', '.', '.', '.', '.', '.', '.', '.', '.'],

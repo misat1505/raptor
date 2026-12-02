@@ -1,0 +1,36 @@
+fn tag(str name): str {
+    return "<" + name + ">";
+}
+
+fn greet(str name, i64 n, char c): str {
+    let hello = "hello";
+    let s = hello + ", " + name + " #" + n as str + c + "!";
+    return s;
+}
+
+
+let a = "ab";
+let b = "cd";
+let empty = "";
+
+println(greet("bob", 42 as i64, '?'));
+println(a + b + a + b);
+println(empty + empty + empty);
+println("[" + empty + "]");
+println(a + (b + a) + b);
+println(tag("x") + tag("yy") + tag("zzz"));
+println((1 as i64 + 2 as i64) as str + "-" + 3 as str + "-" + 4 as str);
+
+# The operands are only read: the originals stay untouched.
+let joined = a + "-" + b + "-" + a;
+joined[0] = 'X';
+println(joined);
+println(a);
+println(b);
+
+# Chains inside loops allocate and free on every iteration.
+let acc = "";
+for (let i = 0 as i64; i < 5 as i64; i += 1 as i64) {
+    acc = acc + "[" + i as str + "]";
+}
+println(acc);

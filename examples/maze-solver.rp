@@ -4,23 +4,26 @@ fn random(&i64 state): i64 {
 }
 
 fn print_maze(&str[][] maze): void {
-    print("\e[2J\e[H");
+    let sb = StringBuilder.new();
+    sb.push_char_vector(&[(27 as u8) as char, '[', '2', 'J', (27 as u8) as char, '[', 'H']);
 
-    for (let y = 0; y < vector_size(&maze); y += 1) {
-        for (let x = 0; x < vector_size(&maze[y]); x += 1) {
-            print(maze[y][x]);
+    for (let i = 0; i < maze.size(); i += 1) {
+        for (let j = 0; j < maze[0].size(); j += 1) {
+            sb.push_str(&maze[i][j]);
         }
 
-        println("");
+        sb.push_char('\n');
     }
+
+    print(sb.to_string());
 }
 
 fn is_inside(&str[][] maze, i64 x, i64 y): bool {
-    if (y < 0 || y >= vector_size(&maze)) {
+    if (y < 0 || y >= maze.size()) {
         return false;
     }
 
-    if (x < 0 || x >= vector_size(&maze[y])) {
+    if (x < 0 || x >= maze[y].size()) {
         return false;
     }
 
@@ -76,10 +79,10 @@ fn create_maze(i64 width, i64 height, &i64 state): str[][] {
         let row: str[] = [];
 
         for (let x = 0; x < width; x += 1) {
-            vector_push(&row, "#");
+            row.push("#");
         }
 
-        vector_push(&maze, row);
+        maze.push(row);
     }
 
     carve(&maze, 1, 1, &state);
@@ -91,8 +94,8 @@ fn create_maze(i64 width, i64 height, &i64 state): str[][] {
 }
 
 fn find_path(&str[][] maze, i64 start_x, i64 start_y): void {
-    let height = vector_size(&maze);
-    let width = vector_size(&maze[0]);
+    let height = maze.size();
+    let width = maze[0].size();
 
     let parent_x: i64[][] = [];
     let parent_y: i64[][] = [];
@@ -102,19 +105,19 @@ fn find_path(&str[][] maze, i64 start_x, i64 start_y): void {
         let row_y: i64[] = [];
 
         for (let x = 0; x < width; x += 1) {
-            vector_push(&row_x, -1);
-            vector_push(&row_y, -1);
+            row_x.push(-1);
+            row_y.push(-1);
         }
 
-        vector_push(&parent_x, row_x);
-        vector_push(&parent_y, row_y);
+        parent_x.push(row_x);
+        parent_y.push(row_y);
     }
 
     let queue_x: i64[] = [];
     let queue_y: i64[] = [];
 
-    vector_push(&queue_x, start_x);
-    vector_push(&queue_y, start_y);
+    queue_x.push(start_x);
+    queue_y.push(start_y);
 
     parent_x[start_y][start_x] = start_x;
     parent_y[start_y][start_x] = start_y;
@@ -122,7 +125,7 @@ fn find_path(&str[][] maze, i64 start_x, i64 start_y): void {
     let front = 0;
     let found = false;
 
-    while (front < vector_size(&queue_x)) {
+    while (front < queue_x.size()) {
         let x = queue_x[front];
         let y = queue_y[front];
 
@@ -162,8 +165,8 @@ fn find_path(&str[][] maze, i64 start_x, i64 start_y): void {
                 parent_x[ny][nx] = x;
                 parent_y[ny][nx] = y;
 
-                vector_push(&queue_x, nx);
-                vector_push(&queue_y, ny);
+                queue_x.push(nx);
+                queue_y.push(ny);
             }
         }
     }

@@ -47,7 +47,7 @@ struct Lexer derives Debug {
     }
 
     fn current_span(self): Span {
-        let start = self.position.clone();
+        let start = self.position;
         let end = self.src.position().clone();
         return Span { start, end };
     }
@@ -73,7 +73,7 @@ struct Lexer derives Debug {
     }
 
     fn create_error(self, &str message): LexerError {
-        let start = self.position.clone();
+        let start = self.position;
         let end = self.src.position().clone();
 
         let span = Span { start, end };
@@ -388,7 +388,7 @@ struct Lexer derives Debug {
     }
 
     fn single_char(self, &TokenCategory category): Token {
-        let start = self.position.clone();
+        let start = self.position;
         self.src.next();
         let end = self.src.position().clone();
         return Token { category, value: TokenValue::Null, span: Span { start, end } };
@@ -400,7 +400,7 @@ struct Lexer derives Debug {
         &TokenCategory not_found,
         &TokenCategory found
     ): Token {
-        let start = self.position.clone();
+        let start = self.position;
 
         let next_char = self.src.next();
 
@@ -418,7 +418,7 @@ struct Lexer derives Debug {
     }
 
     fn extend_to_next_or_warning(self, char char_to_search, &TokenCategory found): Token {
-        let start = self.position.clone();
+        let start = self.position;
 
         let next_char = self.src.next();
 
@@ -440,7 +440,7 @@ struct Lexer derives Debug {
     }
 
     fn extend_minus(self): Token {
-        let start = self.position.clone();
+        let start = self.position;
 
         let next_char = self.src.next();
 
@@ -511,7 +511,7 @@ struct Lexer derives Debug {
     }
 
     fn try_generating_char(self): ResultOptionToken {
-        let start = self.position.clone();
+        let start = self.position;
 
         let current_char = self.src.current();
 
@@ -590,7 +590,7 @@ struct Lexer derives Debug {
     }
 
     fn try_generating_string(self): ResultOptionToken {
-        let start = self.position.clone();
+        let start = self.position;
 
         let current_char = self.src.current();
 
@@ -677,7 +677,7 @@ struct Lexer derives Debug {
     }
 
     fn try_generating_number(self): ResultOptionToken {
-        let start = self.position.clone();
+        let start = self.position;
 
         let current_char = self.src.current();
 
@@ -808,7 +808,7 @@ struct Lexer derives Debug {
     }
 
     fn try_creating_identifier_or_keyword(self): ResultOptionToken {
-        let start = self.position.clone();
+        let start = self.position;
 
         let current_char = self.src.current();
 
@@ -1029,10 +1029,3 @@ struct Lexer derives Debug {
         return OptionTokenCategory::None;
     }
 };
-
-# Precondition: the current token is `{` (so the reader sits right after it). Moves the reader
-# to the matching `}` without producing tokens (strings, chars and `#` comments are honoured),
-# then generates that `}` as the current token. Stops at ETX when the braces are unbalanced.
-# Keyword lookup. Every identifier of the program goes through here, and a plain chain of
-# string comparisons costs one strcmp per keyword for every non-keyword. Length and first
-# letter rule out nearly all of them. Keep in sync with TokenCategory.

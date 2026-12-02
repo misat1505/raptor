@@ -1,0 +1,89 @@
+struct Box {
+    str label,
+    i64[] items
+};
+
+
+fn make_str(i64 n): str {
+    let s = "n=";
+    s += n as str;
+    return s;
+}
+
+fn make_vec(): i64[] {
+    let v = [1 as i64, 2 as i64];
+    v.push(3 as i64);
+    return v;
+}
+
+fn make_box(): Box {
+    let b = Box { label: "box", items: [7 as i64, 8 as i64] };
+    return b;
+}
+
+fn pick(bool first): str {
+    let a = "first";
+    a += "!";
+    let b = "second";
+    b += "!";
+    if (first) {
+        return a;
+    }
+    return b;
+}
+
+fn pass_through(str s): str {
+    return s;
+}
+
+fn returns_param_after_local(str s): str {
+    let other = "unused";
+    other += "?";
+    return s;
+}
+
+fn in_loop(): str {
+    let acc = "";
+    for (let i = 0 as i64; i < 3 as i64; i += 1 as i64) {
+        let piece = "p";
+        piece += i as str;
+        acc += piece;
+        if (i == 1 as i64) {
+            return acc;
+        }
+    }
+    return acc;
+}
+
+
+let s1 = make_str(1 as i64);
+let s2 = make_str(2 as i64);
+s1[0] = 'N';
+println(s1);
+println(s2);
+
+let v = make_vec();
+v.push(4 as i64);
+println(v.size() as str);
+
+let b = make_box();
+b.items.push(9 as i64);
+println(b.label + " " + b.items.size() as str);
+
+println(pick(true));
+println(pick(false));
+
+let original = "keep";
+original += "";
+let through = pass_through(original);
+through[0] = 'K';
+println(original);
+println(through);
+
+let kept = "abc";
+let back = returns_param_after_local(kept);
+back[0] = 'Z';
+println(kept);
+println(back);
+
+println(in_loop());

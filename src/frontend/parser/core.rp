@@ -34,16 +34,7 @@ struct Parser derives Debug {
     }
 
     fn next_token(self): ResultOptionToken {
-        let result = self.lexer.next();
-
-        match (result) {
-            ResultOptionToken::Err(err) {
-                return ResultOptionToken::Err(err);
-            },
-            ResultOptionToken::Ok(option_token) {
-                return ResultOptionToken::Ok(option_token);
-            }
-        }
+        return self.lexer.next();
     }
 
     fn current_token(self): Token {
@@ -130,6 +121,3 @@ enum ResultParser derives Debug {
     Ok(Parser),
     Err(ParserError)
 };
-
-# Skeleton mode: function / method bodies are skipped character-wise (no tokens, no AST) and
-# replaced by an empty block. Used by the LSP backend for files other than the edited one.

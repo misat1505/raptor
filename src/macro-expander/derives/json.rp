@@ -80,7 +80,7 @@ extend MacroExpander {
                     return true;
                 }
 
-                let fn_name = to_snake_case(dependency_type) + "_json_encode";
+                let fn_name = to_snake_case(&dependency_type) + "_json_encode";
 
                 if (
                     MacroExpander.function_exists(&program, fn_name)

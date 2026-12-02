@@ -101,7 +101,20 @@ extend LLVMIRCodegen {
     }
 
     fn compile_declaration(self, &DeclarationStatement decl): void {
-        self.compile_owned(&decl.value);
+        # `let s = "literal";` under ARC: bind the immortal literal itself instead of
+        # copying it. The slot is flagged `maybe_const`; every place that could write
+        # to it in place (`s[i] = c`, lending it out as `&s`) first calls rt_str_unique.
+        let share_literal = false;
+        if (self.arc) {
+            if (LLVMIRCodegen.expr_is_str_literal(&decl.value)) {
+                share_literal = true;
+            }
+        }
+        if (share_literal) {
+            self.compile_expression(&decl.value);
+        } else {
+            self.compile_owned(&decl.value);
+        }
         let ty = self.last_type;
         let rty = self.expr_rtype(&decl.value);
         if (decl.var_type matches OptionTypeNode::Some(tn)) {
@@ -113,6 +126,10 @@ extend LLVMIRCodegen {
         self.store_typed(&ptr, &ty, &self.last_value, &self.last_type);
         if (ty == "ptr") {
             self.mark_last_owned();
+            if (share_literal) {
+                let last = self.locals.size() - 1;
+                self.locals[last].maybe_const = true;
+            }
         }
     }
 
@@ -137,6 +154,16 @@ extend LLVMIRCodegen {
             }
             self.store_typed(&v.ptr, &v.ty, &rval, &rty);
             return;
+        }
+
+        # `s[i] = c` on a string that may still be an immortal literal: take a
+        # private copy first (a no-op once the slot owns its string alone).
+        if (v.maybe_const) {
+            let shared = self.ir.tmp();
+            self.ir.emit(&"  " + shared + " = load ptr, ptr " + v.ptr);
+            let unique = self.ir.tmp();
+            self.ir.emit(&"  " + unique + " = call ptr @rt_str_unique(ptr " + shared + ")");
+            self.ir.emit(&"  store ptr " + unique + ", ptr " + v.ptr);
         }
 
         let base = self.ir.tmp();
@@ -233,6 +260,16 @@ extend LLVMIRCodegen {
                     self.ir.emit(&"  " + data_p + " = getelementptr i8, ptr " + cur + ", i64 8");
                     let data = self.ir.tmp();
                     self.ir.emit(&"  " + data + " = load ptr, ptr " + data_p);
+                    if (LLVMIRCodegen.rty_is_byte_vec(&container_rty) && is_last) {
+                        # char[]: one byte per element.
+                        let bslot = self.ir.tmp();
+                        self.ir.emit(
+                            &"  " + bslot + " = getelementptr i8, ptr " + data + ", i64 " + i_val
+                        );
+                        let bv = self.resize_int(&rval, &rty, &"i8", false);
+                        self.ir.emit(&"  store i8 " + bv + ", ptr " + bslot);
+                        return;
+                    }
                     let slot = self.ir.tmp();
                     self.ir.emit(
                         &"  " + slot + " = getelementptr ptr, ptr " + data + ", i64 " + i_val
@@ -653,6 +690,22 @@ extend LLVMIRCodegen {
         self.pop_scope(marker);
     }
 
+    fn movable_local(self, &ExpressionNode e): i64 {
+        if (e.value matches Expression::Variable(name)) {
+            let idx = self.find_local(&name);
+            if (idx >= 0) {
+                if (self.locals[idx].owned) {
+                    if (self.locals[idx].ty == "ptr") {
+                        if (!self.locals[idx].maybe_const) {
+                            return idx;
+                        }
+                    }
+                }
+            }
+        }
+        return -1;
+    }
+
     fn compile_statement(self, &StatementNode node): void {
         let temps_start = self.temps.size();
         self.compile_statement_inner(&node);
@@ -685,9 +738,20 @@ extend LLVMIRCodegen {
                 match (opt) {
                     OptionExpressionNode::Some(expr) {
                         # The caller receives a +1 reference; all locals die here.
-                        self.compile_owned(&expr);
-                        self.release_temps_from(0);
-                        self.emit_release_locals_from(0);
+                        let moved = self.movable_local(&expr);
+                        if (moved >= 0) {
+                            # `return local;` hands over the +1 the local already holds:
+                            # no copy / retain, and the local is not released below.
+                            self.compile_expression(&expr);
+                            self.release_temps_from(0);
+                            self.locals[moved].owned = false;
+                            self.emit_release_locals_from(0);
+                            self.locals[moved].owned = true;
+                        } else {
+                            self.compile_owned(&expr);
+                            self.release_temps_from(0);
+                            self.emit_release_locals_from(0);
+                        }
                         if (self.current_ret_ty == "void") {
                             self.ir.emit(&"  ret void");
                         } else {
@@ -800,3 +864,9 @@ extend LLVMIRCodegen {
         }
     }
 };
+
+# Index of the local that `return <e>;` may move out instead of copying, or -1.
+# Only a plain variable that owns its reference qualifies: parameters only
+# borrow (the caller still releases its copy), and a slot that may point at
+# an immortal literal must be copied, otherwise the caller would receive
+# (and possibly write to) the constant.

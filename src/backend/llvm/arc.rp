@@ -136,15 +136,17 @@ extend LLVMIRCodegen {
             "  store ptr null, ptr %ndp",
             "  ret ptr %new",
             "copy:",
-            "  %cb = mul i64 %cap, 8",
+            "  %isb = icmp eq i64 %flag, 2",
+            "  %esz = select i1 %isb, i64 1, i64 8",
+            "  %cb = mul i64 %cap, %esz",
             "  %nd = call ptr @malloc(i64 %cb)",
             "  store ptr %nd, ptr %ndp",
-            "  %lb = mul i64 %len, 8",
+            "  %lb = mul i64 %len, %esz",
             "  %m = call ptr @memcpy(ptr %nd, ptr %data, i64 %lb)"
         ];
 
         if (self.arc) {
-            lines.push("  %mg = icmp ne i64 %flag, 0");
+            lines.push("  %mg = icmp eq i64 %flag, 1");
             lines.push("  %idx = alloca i64");
             lines.push("  store i64 0, ptr %idx");
             lines.push("  br i1 %mg, label %rc, label %done");
@@ -166,6 +168,34 @@ extend LLVMIRCodegen {
         lines.push("");
         for (let i = 0; i < lines.size(); i += 1) {
             self.ir.emit(&lines[i]);
+        }
+
+        if (self.arc) {
+            # A string slot that may still hold an immortal literal (refcount < 0)
+            # or a shared one is replaced by a private copy before it is written to
+            # in place; a string we already own alone (refcount 1) is returned as is.
+            let uniq: str[] = [
+                "define ptr @rt_str_unique(ptr %s) {",
+                "entry:",
+                "  %isnull = icmp eq ptr %s, null",
+                "  br i1 %isnull, label %same, label %chk",
+                "chk:",
+                "  %rcp = getelementptr i8, ptr %s, i64 -16",
+                "  %rc = load i64, ptr %rcp",
+                "  %one = icmp eq i64 %rc, 1",
+                "  br i1 %one, label %same, label %cp",
+                "same:",
+                "  ret ptr %s",
+                "cp:",
+                "  %n = call ptr @rt_str_copy(ptr %s)",
+                "  call void @rt_release(ptr %s)",
+                "  ret ptr %n",
+                "}",
+                ""
+            ];
+            for (let i = 0; i < uniq.size(); i += 1) {
+                self.ir.emit(&uniq[i]);
+            }
         }
 
         # ---- one copy function per struct ----

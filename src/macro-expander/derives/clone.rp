@@ -78,7 +78,7 @@ extend MacroExpander {
                     return true;
                 }
 
-                let clone_fn = to_snake_case(dependency_type) + "_clone";
+                let clone_fn = to_snake_case(&dependency_type) + "_clone";
 
                 if (MacroExpander.function_exists(&program, clone_fn)) {
                     return true;
@@ -218,7 +218,7 @@ extend MacroExpander {
         params.push(MacroExpander.param_ref(&type_name, &variable_name));
 
         return OptionFunctionDeclaration::Some(FunctionDeclaration {
-            identifier: MacroExpander.ident(&to_snake_case(type_name) + "_clone"),
+            identifier: MacroExpander.ident(&to_snake_case(&type_name) + "_clone"),
             parameters: params,
             return_type: MacroExpander.type(&Type::Unresolved(type_name)),
             block: MacroExpander.block(&stmts)
@@ -333,7 +333,7 @@ extend MacroExpander {
         params.push(MacroExpander.param_ref(&enum_name, &variable_name));
 
         return OptionFunctionDeclaration::Some(FunctionDeclaration {
-            identifier: MacroExpander.ident(&to_snake_case(enum_name) + "_clone"),
+            identifier: MacroExpander.ident(&to_snake_case(&enum_name) + "_clone"),
             parameters: params,
             return_type: MacroExpander.type(&Type::Unresolved(enum_name)),
             block: MacroExpander.block(&stmts)

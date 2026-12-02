@@ -1,0 +1,207 @@
+import "../../stdlib/string.rp";
+
+
+struct Point {
+    i64 x,
+    i64 y
+
+    fn new(i64 x, i64 y): Point {
+        return Point { x, y };
+    }
+
+    fn from_str(str s): Point {
+        let parts = s.split(",");
+        return Point.new(parts[0].to_i64(), parts[1].to_i64());
+    }
+};
+
+
+extern fn InitWindow(i64 x, i64 y, str name): void as init_window;
+extern fn WindowShouldClose(): bool as window_should_close;
+extern fn BeginDrawing(): void as begin_drawing;
+extern fn ClearBackground(i64 color): void as clear_background;
+extern fn EndDrawing(): void as end_drawing;
+extern fn CloseWindow(): void as close_window;
+extern fn SetTargetFPS(i64 fps): void as set_target_fps;
+extern fn DrawRectangle(i64 x, i64 y, i64 w, i64 h, i64 color): void as draw_rectangle;
+extern fn DrawText(str text, i64 x, i64 y, i64 font_size, i64 color): void as draw_text;
+extern fn IsKeyPressed(i64 key): bool as is_key_pressed;
+
+
+fn make_color(i64 r, i64 g, i64 b, i64 a): i64 {
+    return a * 256 * 256 * 256 + b * 256 * 256 + g * 256 + r;
+}
+
+fn tcp_read_all(i64 socket): str {
+    let result = "";
+    while (true) {
+        let chunk = tcp_read(socket);
+        if (chunk.size() == 0) {
+            break;
+        }
+        result += chunk;
+    }
+    return result;
+}
+
+fn parse_snake(str field): Point[] {
+    # field = "SNAKE0:x,y;x,y;..."
+    let kv = field.split(":");
+    if (kv.size() < 2) {
+        return [];
+    }
+    let cells = kv[1].split(";");
+    let result: Point[] = [];
+    for (let i = 0; i < cells.size(); i += 1) {
+        if (cells[i].size() > 0) {
+            result.push(Point.from_str(cells[i]));
+        }
+    }
+    return result;
+}
+
+fn fetch_world(str host, i64 port, i64 player_id, i64 dx, i64 dy): str {
+    let sock = tcp_connect(host, port);
+    if (sock == -1) {
+        return "";
+    }
+    let msg = "INPUT " + player_id.to_str() + " " + dx.to_str() + " " + dy.to_str();
+    tcp_write(sock, msg);
+    let response = tcp_read_all(sock);
+    tcp_close(sock);
+    return response;
+}
+
+fn send_reset(str host, i64 port): void {
+    let sock = tcp_connect(host, port);
+    if (sock == -1) {
+        return;
+    }
+    tcp_write(sock, "RESET");
+    tcp_read_all(sock);
+    tcp_close(sock);
+}
+
+fn draw_cell(i64 x, i64 y, i64 cell_size, i64 color): void {
+    draw_rectangle(x * cell_size, y * cell_size, cell_size - 1, cell_size - 1, color);
+}
+
+fn run_player(i64 player_id): void {
+    let SERVER_HOST = "localhost";
+    let SERVER_PORT = 8080;
+    let CELL_SIZE = 20;
+    let GRID_W = 30;
+    let GRID_H = 20;
+
+    let KEY_RIGHT = 262;
+    let KEY_LEFT = 263;
+    let KEY_DOWN = 264;
+    let KEY_UP = 265;
+    let KEY_ENTER = 257;
+
+    let COLOR_BG = make_color(24, 24, 24, 255);
+    let COLOR_SNAKE_ME = make_color(0, 200, 60, 255);
+    let COLOR_SNAKE_OTHER = make_color(60, 120, 220, 255);
+    let COLOR_APPLE = make_color(220, 30, 30, 255);
+    let COLOR_TEXT = make_color(255, 255, 255, 255);
+
+    init_window(
+        GRID_W * CELL_SIZE,
+        GRID_H * CELL_SIZE,
+        "Snake Online - Player " + (player_id + 1) as str
+    );
+    set_target_fps(15);
+
+    let dx = 1;
+    let dy = 0;
+    if (player_id == 1) {
+        dx = -1;
+        dy = 0;
+    }
+
+    let snake0: Point[] = [];
+    let snake1: Point[] = [];
+    let apple = Point.new(0, 0);
+    let score0 = 0;
+    let score1 = 0;
+    let game_over = false;
+
+    while (!window_should_close()) {
+        if (!game_over) {
+            if (is_key_pressed(KEY_RIGHT) && dx != -1) {
+                dx = 1;
+                dy = 0;
+            }
+            if (is_key_pressed(KEY_LEFT) && dx != 1) {
+                dx = -1;
+                dy = 0;
+            }
+            if (is_key_pressed(KEY_UP) && dy != 1) {
+                dx = 0;
+                dy = -1;
+            }
+            if (is_key_pressed(KEY_DOWN) && dy != -1) {
+                dx = 0;
+                dy = 1;
+            }
+        }
+
+        if (game_over && is_key_pressed(KEY_ENTER)) {
+            send_reset(SERVER_HOST, SERVER_PORT);
+        }
+
+        let world = fetch_world(SERVER_HOST, SERVER_PORT, player_id, dx, dy);
+
+        if (world.size() > 0) {
+            let fields = world.split("|");
+
+            # GAMEOVER:0|SCORE0:...|SCORE1:...|APPLE:x,y|SNAKE0:...|SNAKE1:...
+            if (fields.size() >= 6) {
+                let go_kv = fields[0].split(":");
+                game_over = go_kv[1].to_i64() == 1;
+
+                let s0_kv = fields[1].split(":");
+                score0 = s0_kv[1].to_i64();
+
+                let s1_kv = fields[2].split(":");
+                score1 = s1_kv[1].to_i64();
+
+                let apple_kv = fields[3].split(":");
+                apple = Point.from_str(apple_kv[1]);
+
+                snake0 = parse_snake(fields[4]);
+                snake1 = parse_snake(fields[5]);
+            }
+        }
+
+        begin_drawing();
+        clear_background(COLOR_BG);
+
+        for (let i = 0; i < snake0.size(); i += 1) {
+            let c = COLOR_SNAKE_OTHER;
+            if (player_id == 0) {
+                c = COLOR_SNAKE_ME;
+            }
+            draw_cell(snake0[i].x, snake0[i].y, CELL_SIZE, c);
+        }
+        for (let i = 0; i < snake1.size(); i += 1) {
+            let c = COLOR_SNAKE_OTHER;
+            if (player_id == 1) {
+                c = COLOR_SNAKE_ME;
+            }
+            draw_cell(snake1[i].x, snake1[i].y, CELL_SIZE, c);
+        }
+        draw_cell(apple.x, apple.y, CELL_SIZE, COLOR_APPLE);
+
+        draw_text("Player 1: " + score0.to_str(), 10, 5, 18, COLOR_TEXT);
+        draw_text("Player 2: " + score1.to_str(), 10, 25, 18, COLOR_TEXT);
+
+        if (game_over) {
+            draw_text("GAME OVER - ENTER to play again", 20, 190, 20, COLOR_TEXT);
+        }
+
+        end_drawing();
+    }
+
+    close_window();
+}

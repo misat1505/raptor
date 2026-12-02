@@ -1,7 +1,154 @@
-# Snake written in Raptor, using raylib
-# 
-# Build and run:
-# raptor --run -O3 --link <path_to_libraylib.a> --link -lX11 --link -lm examples/snake.rp
+# Snake – Raptor + raylib
+# Build:
+#   raptor --run -O3 --link <path_to_libraylib.a> --link -lX11 --link -lm examples/snake.rp
+
+struct Point {
+    i64 x,
+    i64 y
+
+    fn new(i64 x, i64 y): Point {
+        return Point { x, y };
+    }
+
+    fn equals(self, &Point other): bool {
+        return self.x == other.x && self.y == other.y;
+    }
+};
+
+struct SnakeGame {
+    Point[] body,
+    i64 dx,
+    i64 dy,
+    Point apple,
+    i64 tick,
+    i64 tick_speed,
+    bool game_over,
+    i64 grid_w,
+    i64 grid_h,
+    i64 cell_size
+
+    fn new_snake(): Point[] {
+        return [Point.new(5, 10), Point.new(4, 10), Point.new(3, 10)];
+    }
+
+    fn is_on_snake(self, i64 x, i64 y): bool {
+        for (let i = 0; i < self.body.size(); i += 1) {
+            if (self.body[i].x == x && self.body[i].y == y) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    fn spawn_apple(self): Point {
+        let x = get_random_value(0, self.grid_w - 1);
+        let y = get_random_value(0, self.grid_h - 1);
+        while (self.is_on_snake(x, y)) {
+            x = get_random_value(0, self.grid_w - 1);
+            y = get_random_value(0, self.grid_h - 1);
+        }
+        return Point.new(x, y);
+    }
+
+    fn reset(self): void {
+        self.body = SnakeGame.new_snake();
+        self.dx = 1;
+        self.dy = 0;
+        self.apple = self.spawn_apple();
+        self.tick = 0;
+        self.game_over = false;
+    }
+
+    fn handle_input(self): void {
+        if (self.game_over) {
+            if (is_key_pressed(257)) {
+                self.reset();
+            }
+            return;
+        }
+
+        if (is_key_pressed(262) && self.dx != -1) {
+            self.dx = 1;
+            self.dy = 0;
+        }
+        if (is_key_pressed(263) && self.dx != 1) {
+            self.dx = -1;
+            self.dy = 0;
+        }
+        if (is_key_pressed(265) && self.dy != 1) {
+            self.dx = 0;
+            self.dy = -1;
+        }
+        if (is_key_pressed(264) && self.dy != -1) {
+            self.dx = 0;
+            self.dy = 1;
+        }
+    }
+
+    fn step(self): void {
+        if (self.game_over) {
+            return;
+        }
+
+        self.tick += 1;
+        if (self.tick < self.tick_speed) {
+            return;
+        }
+        self.tick = 0;
+
+        let head = Point.new(self.body[0].x + self.dx, self.body[0].y + self.dy);
+
+        let hit_wall = head.x < 0 || head.x >= self.grid_w || head.y < 0 || head.y >= self.grid_h;
+        let hit_self = false;
+        for (let i = 0; i < self.body.size() - 1; i += 1) {
+            if (self.body[i].x == head.x && self.body[i].y == head.y) {
+                hit_self = true;
+            }
+        }
+
+        if (hit_wall || hit_self) {
+            self.game_over = true;
+            return;
+        }
+
+        let ate = head.equals(&self.apple);
+        let new_body: Point[] = [head];
+        let copy_len = self.body.size();
+        if (!ate) {
+            copy_len = copy_len - 1;
+        }
+        for (let i = 0; i < copy_len; i += 1) {
+            new_body.push(self.body[i]);
+        }
+        self.body = new_body;
+
+        if (ate) {
+            self.apple = self.spawn_apple();
+        }
+    }
+
+    fn draw_cell(self, i64 x, i64 y, i64 color): void {
+        draw_rectangle(
+            x * self.cell_size,
+            y * self.cell_size,
+            self.cell_size - 1,
+            self.cell_size - 1,
+            color
+        );
+    }
+
+    fn draw(self, i64 color_snake, i64 color_apple, i64 color_text): void {
+        for (let i = 0; i < self.body.size(); i += 1) {
+            self.draw_cell(self.body[i].x, self.body[i].y, color_snake);
+        }
+        self.draw_cell(self.apple.x, self.apple.y, color_apple);
+
+        if (self.game_over) {
+            draw_text("GAME OVER - ENTER to play again", 20, 190, 20, color_text);
+        }
+    }
+};
+
 
 extern fn InitWindow(i64 x, i64 y, str name): void as init_window;
 extern fn WindowShouldClose(): bool as window_should_close;
@@ -20,145 +167,45 @@ fn make_color(i64 r, i64 g, i64 b, i64 a): i64 {
     return a * 256 * 256 * 256 + b * 256 * 256 + g * 256 + r;
 }
 
-fn is_on_snake(&i64[][] snake, i64 x, i64 y): bool {
-    for (let i = 0; i < vector_size(&snake); i += 1) {
-        if (snake[i][0] == x && snake[i][1] == y) {
-            return true;
-        }
-    }
-    return false;
-}
-
-fn spawn_apple(&i64[][] snake): i64[] {
+fn main(): void {
+    let CELL_SIZE = 20;
     let GRID_W = 30;
     let GRID_H = 20;
 
-    let x = get_random_value(0, GRID_W - 1);
-    let y = get_random_value(0, GRID_H - 1);
-    while (is_on_snake(&snake, x, y)) {
-        x = get_random_value(0, GRID_W - 1);
-        y = get_random_value(0, GRID_H - 1);
-    }
-    return [x, y];
-}
+    let COLOR_BG = make_color(24, 24, 24, 255);
+    let COLOR_SNAKE = make_color(0, 200, 60, 255);
+    let COLOR_APPLE = make_color(220, 30, 30, 255);
+    let COLOR_TEXT = make_color(255, 255, 255, 255);
 
-fn draw_cell(i64 x, i64 y, i64 color): void {
-    let CELL_SIZE = 20;
-    draw_rectangle(x * CELL_SIZE, y * CELL_SIZE, CELL_SIZE - 1, CELL_SIZE - 1, color);
-}
+    init_window(GRID_W * CELL_SIZE, GRID_H * CELL_SIZE, "Snake - Raptor + raylib");
+    set_target_fps(60);
 
-fn new_snake_start(): i64[][] {
-    return [[5, 10], [4, 10], [3, 10]];
-}
+    let game = SnakeGame {
+        body: SnakeGame.new_snake(),
+        dx: 1,
+        dy: 0,
+        apple: Point.new(0, 0),
+        tick: 0,
+        tick_speed: 8,
+        game_over: false,
+        grid_w: GRID_W,
+        grid_h: GRID_H,
+        cell_size: CELL_SIZE
+    };
+    game.apple = game.spawn_apple();
 
+    while (!window_should_close()) {
+        game.handle_input();
+        game.step();
 
-let CELL_SIZE = 20;
-let GRID_W = 30;
-let GRID_H = 20;
-
-let KEY_RIGHT = 262;
-let KEY_LEFT = 263;
-let KEY_DOWN = 264;
-let KEY_UP = 265;
-let KEY_ENTER = 257;
-
-let COLOR_BG = make_color(24, 24, 24, 255);
-let COLOR_SNAKE = make_color(0, 200, 60, 255);
-let COLOR_APPLE = make_color(220, 30, 30, 255);
-let COLOR_TEXT = make_color(255, 255, 255, 255);
-
-init_window(GRID_W * CELL_SIZE, GRID_H * CELL_SIZE, "Snake - Raptor + raylib");
-set_target_fps(60);
-
-let snake = new_snake_start();
-let dx = 1;
-let dy = 0;
-let apple = spawn_apple(&snake);
-let tick = 0;
-let tick_speed = 8;
-let game_over = false;
-
-while (!window_should_close()) {
-    if (game_over) {
-        if (is_key_pressed(KEY_ENTER)) {
-            snake = new_snake_start();
-            dx = 1;
-            dy = 0;
-            apple = spawn_apple(&snake);
-            tick = 0;
-            game_over = false;
-        }
-    } else {
-        if (is_key_pressed(KEY_RIGHT) && dx != -1) {
-            dx = 1;
-            dy = 0;
-        }
-        if (is_key_pressed(KEY_LEFT) && dx != 1) {
-            dx = -1;
-            dy = 0;
-        }
-        if (is_key_pressed(KEY_UP) && dy != 1) {
-            dx = 0;
-            dy = -1;
-        }
-        if (is_key_pressed(KEY_DOWN) && dy != -1) {
-            dx = 0;
-            dy = 1;
-        }
-
-        tick += 1;
-        if (tick >= tick_speed) {
-            tick = 0;
-
-            let head_x = snake[0][0] + dx;
-            let head_y = snake[0][1] + dy;
-
-            let hit_wall = head_x < 0 || head_x >= GRID_W || head_y < 0 || head_y >= GRID_H;
-
-            let hit_self = false;
-            for (let i = 0; i < vector_size(&snake) - 1; i += 1) {
-                if (snake[i][0] == head_x && snake[i][1] == head_y) {
-                    hit_self = true;
-                }
-            }
-
-            if (hit_wall || hit_self) {
-                game_over = true;
-            } else {
-                let ate = head_x == apple[0] && head_y == apple[1];
-
-                let new_snake = [[head_x, head_y]];
-                let copy_len = vector_size(&snake);
-                if (!ate) {
-                    copy_len = copy_len - 1;
-                }
-
-                for (let i = 0; i < copy_len; i += 1) {
-                    vector_push(&new_snake, snake[i]);
-                }
-
-                snake = new_snake;
-
-                if (ate) {
-                    apple = spawn_apple(&snake);
-                }
-            }
-        }
+        begin_drawing();
+        clear_background(COLOR_BG);
+        game.draw(COLOR_SNAKE, COLOR_APPLE, COLOR_TEXT);
+        end_drawing();
     }
 
-    begin_drawing();
-    clear_background(COLOR_BG);
-
-    for (let i = 0; i < vector_size(&snake); i += 1) {
-        draw_cell(snake[i][0], snake[i][1], COLOR_SNAKE);
-    }
-    draw_cell(apple[0], apple[1], COLOR_APPLE);
-
-    if (game_over) {
-        draw_text("GAME OVER - ENTER, to play again", 20, 190, 20, COLOR_TEXT);
-    }
-
-    end_drawing();
+    close_window();
 }
 
-close_window();
+
+main();

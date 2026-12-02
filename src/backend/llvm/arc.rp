@@ -136,15 +136,17 @@ extend LLVMIRCodegen {
             "  store ptr null, ptr %ndp",
             "  ret ptr %new",
             "copy:",
-            "  %cb = mul i64 %cap, 8",
+            "  %isb = icmp eq i64 %flag, 2",
+            "  %esz = select i1 %isb, i64 1, i64 8",
+            "  %cb = mul i64 %cap, %esz",
             "  %nd = call ptr @malloc(i64 %cb)",
             "  store ptr %nd, ptr %ndp",
-            "  %lb = mul i64 %len, 8",
+            "  %lb = mul i64 %len, %esz",
             "  %m = call ptr @memcpy(ptr %nd, ptr %data, i64 %lb)"
         ];
 
         if (self.arc) {
-            lines.push("  %mg = icmp ne i64 %flag, 0");
+            lines.push("  %mg = icmp eq i64 %flag, 1");
             lines.push("  %idx = alloca i64");
             lines.push("  store i64 0, ptr %idx");
             lines.push("  br i1 %mg, label %rc, label %done");

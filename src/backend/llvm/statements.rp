@@ -260,6 +260,16 @@ extend LLVMIRCodegen {
                     self.ir.emit(&"  " + data_p + " = getelementptr i8, ptr " + cur + ", i64 8");
                     let data = self.ir.tmp();
                     self.ir.emit(&"  " + data + " = load ptr, ptr " + data_p);
+                    if (LLVMIRCodegen.rty_is_byte_vec(&container_rty) && is_last) {
+                        # char[]: one byte per element.
+                        let bslot = self.ir.tmp();
+                        self.ir.emit(
+                            &"  " + bslot + " = getelementptr i8, ptr " + data + ", i64 " + i_val
+                        );
+                        let bv = self.resize_int(&rval, &rty, &"i8", false);
+                        self.ir.emit(&"  store i8 " + bv + ", ptr " + bslot);
+                        return;
+                    }
                     let slot = self.ir.tmp();
                     self.ir.emit(
                         &"  " + slot + " = getelementptr ptr, ptr " + data + ", i64 " + i_val

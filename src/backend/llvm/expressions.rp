@@ -1043,11 +1043,69 @@ extend LLVMIRCodegen {
         self.ir.emit(&"  store i64 " + nlen + ", ptr " + len_p);
     }
 
+    # `char[]` keeps one BYTE per element (kind 2 in the vector header), so it can
+    # be copied to / from a `str` with a single memcpy. Every other vector keeps
+    # 8-byte slots.
+    fn rty_is_byte_vec(&str rty): bool {
+        return LLVMIRCodegen.llvm_rty_element(&rty) == "char";
+    }
+
+    fn vector_push_byte(self, &str vec, &str elem, &str elem_ty): void {
+        let b = self.resize_int(&elem, &elem_ty, &"i8", false);
+
+        let len_p = self.ir.tmp();
+        self.ir.emit(&"  " + len_p + " = getelementptr i8, ptr " + vec + ", i64 16");
+        let len = self.ir.tmp();
+        self.ir.emit(&"  " + len + " = load i64, ptr " + len_p);
+        let cap_p = self.ir.tmp();
+        self.ir.emit(&"  " + cap_p + " = getelementptr i8, ptr " + vec + ", i64 24");
+        let cap = self.ir.tmp();
+        self.ir.emit(&"  " + cap + " = load i64, ptr " + cap_p);
+        let data_p = self.ir.tmp();
+        self.ir.emit(&"  " + data_p + " = getelementptr i8, ptr " + vec + ", i64 8");
+        let data = self.ir.tmp();
+        self.ir.emit(&"  " + data + " = load ptr, ptr " + data_p);
+
+        let need = self.ir.tmp();
+        self.ir.emit(&"  " + need + " = icmp sge i64 " + len + ", " + cap);
+        let grow_l = self.ir.label(&"vec.growb");
+        let merge_l = self.ir.label(&"vec.mergeb");
+        self.ir.emit(&"  br i1 " + need + ", label %" + grow_l + ", label %" + merge_l);
+
+        self.ir.emit(&grow_l + ":");
+        let new_cap = self.ir.tmp();
+        self.ir.emit(&"  " + new_cap + " = shl i64 " + cap + ", 1");
+        let z = self.ir.tmp();
+        self.ir.emit(&"  " + z + " = icmp eq i64 " + cap + ", 0");
+        let nc2 = self.ir.tmp();
+        self.ir.emit(&"  " + nc2 + " = select i1 " + z + ", i64 16, i64 " + new_cap);
+        let nd = self.ir.tmp();
+        self.ir.emit(&"  " + nd + " = call ptr @realloc(ptr " + data + ", i64 " + nc2 + ")");
+        self.ir.emit(&"  store ptr " + nd + ", ptr " + data_p);
+        self.ir.emit(&"  store i64 " + nc2 + ", ptr " + cap_p);
+        self.ir.emit(&"  br label %" + merge_l);
+
+        self.ir.emit(&merge_l + ":");
+        let data2 = self.ir.tmp();
+        self.ir.emit(&"  " + data2 + " = load ptr, ptr " + data_p);
+        let len2 = self.ir.tmp();
+        self.ir.emit(&"  " + len2 + " = load i64, ptr " + len_p);
+        let slot = self.ir.tmp();
+        self.ir.emit(&"  " + slot + " = getelementptr i8, ptr " + data2 + ", i64 " + len2);
+        self.ir.emit(&"  store i8 " + b + ", ptr " + slot);
+        self.ir.emit(&"  store i64 2, ptr " + vec);  # kind 2: byte elements
+        let nlen = self.ir.tmp();
+        self.ir.emit(&"  " + nlen + " = add i64 " + len2 + ", 1");
+        self.ir.emit(&"  store i64 " + nlen + ", ptr " + len_p);
+    }
+
     fn compile_vector_literal(self, &ExpressionNode[] elems): void {
         let vec = self.vector_alloc_empty();
         for (let i = 0; i < elems.size(); i += 1) {
             self.compile_owned(&elems[i]);
-            if (self.last_type == "ptr") {
+            if (self.last_type == "i32" && self.expr_rtype(&elems[i]) == "char") {
+                self.vector_push_byte(&vec, &self.last_value, &self.last_type);
+            } else if (self.last_type == "ptr") {
                 self.vector_push_ptr(&vec, &self.last_value);
             } else {
                 self.vector_push_i64(&vec, &self.last_value, &self.last_type);
@@ -1340,6 +1398,9 @@ extend LLVMIRCodegen {
                 if (call.identifier.value == "cli_args") {
                     return "str[]";
                 }
+                if (call.identifier.value == "str_to_char_vector") {
+                    return "char[]";
+                }
                 if (call.identifier.value == "read_file") {
                     return "str";
                 }
@@ -1409,6 +1470,18 @@ extend LLVMIRCodegen {
         self.ir.emit(&"  " + data_p + " = getelementptr i8, ptr " + col + ", i64 8");
         let data = self.ir.tmp();
         self.ir.emit(&"  " + data + " = load ptr, ptr " + data_p);
+
+        # char[]: one byte per element.
+        if (LLVMIRCodegen.rty_is_byte_vec(&self.expr_rtype(&ix.collection))) {
+            let bp = self.ir.tmp();
+            self.ir.emit(&"  " + bp + " = getelementptr i8, ptr " + data + ", i64 " + idx);
+            let bv = self.ir.tmp();
+            self.ir.emit(&"  " + bv + " = load i8, ptr " + bp);
+            let wide = self.ir.tmp();
+            self.ir.emit(&"  " + wide + " = zext i8 " + bv + " to i32");
+            self.set_last(&wide, &"i32");
+            return;
+        }
         let slot = self.ir.tmp();
         self.ir.emit(&"  " + slot + " = getelementptr ptr, ptr " + data + ", i64 " + idx);
 
@@ -1910,6 +1983,10 @@ extend LLVMIRCodegen {
                     self.emit_retain(&arg_vals[1]);
                 }
                 self.vector_push_ptr(&arg_vals[0], &elem_val);
+            } else if (
+                LLVMIRCodegen.rty_is_byte_vec(&self.expr_rtype(&call.arguments[0].value.value))
+            ) {
+                self.vector_push_byte(&arg_vals[0], &arg_vals[1], &arg_tys[1]);
             } else {
                 self.vector_push_i64(&arg_vals[0], &arg_vals[1], &arg_tys[1]);
             }
@@ -1937,7 +2014,15 @@ extend LLVMIRCodegen {
 
         if (name == "vector_extend") {
             # target.extend(source): one realloc + one memcpy.
-            # Slots are 8 bytes for every element kind, so a flat copy is valid.
+            # A flat copy is valid: both vectors have the same element size
+            # (1 byte for `char[]`, 8 bytes for everything else).
+            let byte_vec = LLVMIRCodegen.rty_is_byte_vec(
+                &self.expr_rtype(&call.arguments[0].value.value)
+            );
+            let esz = "8";
+            if (byte_vec) {
+                esz = "1";
+            }
             let tgt = arg_vals[0];
             let src = arg_vals[1];
 
@@ -1987,7 +2072,7 @@ extend LLVMIRCodegen {
             let nc2 = self.ir.tmp();
             self.ir.emit(&"  " + nc2 + " = select i1 " + small + ", i64 4, i64 " + nc);
             let bytes = self.ir.tmp();
-            self.ir.emit(&"  " + bytes + " = mul i64 " + nc2 + ", 8");
+            self.ir.emit(&"  " + bytes + " = mul i64 " + nc2 + ", " + esz);
             let nd = self.ir.tmp();
             self.ir.emit(
                 &"  " + nd + " = call ptr @realloc(ptr " + old_data + ", i64 " + bytes + ")"
@@ -2006,9 +2091,11 @@ extend LLVMIRCodegen {
             let s_data = self.ir.tmp();
             self.ir.emit(&"  " + s_data + " = load ptr, ptr " + s_data_p);
             let dst = self.ir.tmp();
-            self.ir.emit(&"  " + dst + " = getelementptr i64, ptr " + data + ", i64 " + t_len);
+            let t_off = self.ir.tmp();
+            self.ir.emit(&"  " + t_off + " = mul i64 " + t_len + ", " + esz);
+            self.ir.emit(&"  " + dst + " = getelementptr i8, ptr " + data + ", i64 " + t_off);
             let nbytes = self.ir.tmp();
-            self.ir.emit(&"  " + nbytes + " = mul i64 " + s_len + ", 8");
+            self.ir.emit(&"  " + nbytes + " = mul i64 " + s_len + ", " + esz);
             self.ir.emit(
                 &"  "
                     + self.ir.tmp()
@@ -2027,14 +2114,18 @@ extend LLVMIRCodegen {
             self.ir.emit(&"  " + t_flag + " = load i64, ptr " + tgt);
             let n_flag = self.ir.tmp();
             self.ir.emit(&"  " + n_flag + " = or i64 " + t_flag + ", " + s_flag);
-            self.ir.emit(&"  store i64 " + n_flag + ", ptr " + tgt);
+            if (byte_vec) {
+                self.ir.emit(&"  store i64 2, ptr " + tgt);
+            } else {
+                self.ir.emit(&"  store i64 " + n_flag + ", ptr " + tgt);
+            }
 
             if (self.arc) {
                 # The copied pointers are now shared by two vectors: retain each one.
                 let ip = self.ir.tmp();
                 self.allocas.push("  " + ip + " = alloca i64");
                 let mg = self.ir.tmp();
-                self.ir.emit(&"  " + mg + " = icmp ne i64 " + s_flag + ", 0");
+                self.ir.emit(&"  " + mg + " = icmp eq i64 " + s_flag + ", 1");
                 let rinit_l = self.ir.label(&"vext.rinit");
                 let rloop_l = self.ir.label(&"vext.rloop");
                 let rbody_l = self.ir.label(&"vext.rbody");
@@ -2077,7 +2168,7 @@ extend LLVMIRCodegen {
         }
 
         if (name == "str_to_char_vector") {
-            # One allocation of len*8 bytes, then widen each byte into an i64 slot.
+            # char[] holds one byte per element: one malloc + one memcpy.
             let len = self.str_size(&arg_vals[0]);
             let s = self.str_data(&arg_vals[0]);
             let vec = self.vector_alloc_empty();
@@ -2085,16 +2176,15 @@ extend LLVMIRCodegen {
             let has = self.ir.tmp();
             self.ir.emit(&"  " + has + " = icmp sgt i64 " + len + ", 0");
             let fill_l = self.ir.label(&"s2c.fill");
-            let loop_l = self.ir.label(&"s2c.loop");
-            let body_l = self.ir.label(&"s2c.body");
             let done_l = self.ir.label(&"s2c.done");
             self.ir.emit(&"  br i1 " + has + ", label %" + fill_l + ", label %" + done_l);
 
             self.ir.emit(&fill_l + ":");
-            let bytes = self.ir.tmp();
-            self.ir.emit(&"  " + bytes + " = mul i64 " + len + ", 8");
             let data = self.ir.tmp();
-            self.ir.emit(&"  " + data + " = call ptr @malloc(i64 " + bytes + ")");
+            self.ir.emit(&"  " + data + " = call ptr @malloc(i64 " + len + ")");
+            self.ir.emit(
+                &"  " + self.ir.tmp() + " = call ptr @memcpy(ptr " + data + ", ptr " + s + ", i64 " + len + ")"
+            );
             let d_p = self.ir.tmp();
             self.ir.emit(&"  " + d_p + " = getelementptr i8, ptr " + vec + ", i64 8");
             self.ir.emit(&"  store ptr " + data + ", ptr " + d_p);
@@ -2104,32 +2194,8 @@ extend LLVMIRCodegen {
             let c_p = self.ir.tmp();
             self.ir.emit(&"  " + c_p + " = getelementptr i8, ptr " + vec + ", i64 24");
             self.ir.emit(&"  store i64 " + len + ", ptr " + c_p);
-            let ip = self.ir.tmp();
-            self.allocas.push("  " + ip + " = alloca i64");
-            self.ir.emit(&"  store i64 0, ptr " + ip);
-            self.ir.emit(&"  br label %" + loop_l);
-
-            self.ir.emit(&loop_l + ":");
-            let i = self.ir.tmp();
-            self.ir.emit(&"  " + i + " = load i64, ptr " + ip);
-            let k = self.ir.tmp();
-            self.ir.emit(&"  " + k + " = icmp slt i64 " + i + ", " + len);
-            self.ir.emit(&"  br i1 " + k + ", label %" + body_l + ", label %" + done_l);
-
-            self.ir.emit(&body_l + ":");
-            let bp = self.ir.tmp();
-            self.ir.emit(&"  " + bp + " = getelementptr i8, ptr " + s + ", i64 " + i);
-            let b = self.ir.tmp();
-            self.ir.emit(&"  " + b + " = load i8, ptr " + bp);
-            let w = self.ir.tmp();
-            self.ir.emit(&"  " + w + " = zext i8 " + b + " to i64");
-            let sp = self.ir.tmp();
-            self.ir.emit(&"  " + sp + " = getelementptr i64, ptr " + data + ", i64 " + i);
-            self.ir.emit(&"  store i64 " + w + ", ptr " + sp);
-            let inext = self.ir.tmp();
-            self.ir.emit(&"  " + inext + " = add i64 " + i + ", 1");
-            self.ir.emit(&"  store i64 " + inext + ", ptr " + ip);
-            self.ir.emit(&"  br label %" + loop_l);
+            self.ir.emit(&"  store i64 2, ptr " + vec);  # kind 2: byte elements
+            self.ir.emit(&"  br label %" + done_l);
 
             self.ir.emit(&done_l + ":");
             self.set_last(&vec, &"ptr");
@@ -2137,7 +2203,7 @@ extend LLVMIRCodegen {
         }
 
         if (name == "char_vector_to_str") {
-            # Narrow each i64 slot to one byte; NUL-terminate.
+            # char[] holds one byte per element: allocate the string, one memcpy.
             let vec = arg_vals[0];
             let len_p = self.ir.tmp();
             self.ir.emit(&"  " + len_p + " = getelementptr i8, ptr " + vec + ", i64 16");
@@ -2151,35 +2217,17 @@ extend LLVMIRCodegen {
             let buf = self.alloc_str(&len);
             let bufd = self.str_data(&buf);
 
-            let ip = self.ir.tmp();
-            self.allocas.push("  " + ip + " = alloca i64");
-            self.ir.emit(&"  store i64 0, ptr " + ip);
-            let loop_l = self.ir.label(&"c2s.loop");
-            let body_l = self.ir.label(&"c2s.body");
+            let has = self.ir.tmp();
+            self.ir.emit(&"  " + has + " = icmp sgt i64 " + len + ", 0");
+            let cp_l = self.ir.label(&"c2s.copy");
             let done_l = self.ir.label(&"c2s.done");
-            self.ir.emit(&"  br label %" + loop_l);
+            self.ir.emit(&"  br i1 " + has + ", label %" + cp_l + ", label %" + done_l);
 
-            self.ir.emit(&loop_l + ":");
-            let i = self.ir.tmp();
-            self.ir.emit(&"  " + i + " = load i64, ptr " + ip);
-            let k = self.ir.tmp();
-            self.ir.emit(&"  " + k + " = icmp slt i64 " + i + ", " + len);
-            self.ir.emit(&"  br i1 " + k + ", label %" + body_l + ", label %" + done_l);
-
-            self.ir.emit(&body_l + ":");
-            let slot = self.ir.tmp();
-            self.ir.emit(&"  " + slot + " = getelementptr i64, ptr " + data + ", i64 " + i);
-            let raw = self.ir.tmp();
-            self.ir.emit(&"  " + raw + " = load i64, ptr " + slot);
-            let b = self.ir.tmp();
-            self.ir.emit(&"  " + b + " = trunc i64 " + raw + " to i8");
-            let bp = self.ir.tmp();
-            self.ir.emit(&"  " + bp + " = getelementptr i8, ptr " + bufd + ", i64 " + i);
-            self.ir.emit(&"  store i8 " + b + ", ptr " + bp);
-            let inext = self.ir.tmp();
-            self.ir.emit(&"  " + inext + " = add i64 " + i + ", 1");
-            self.ir.emit(&"  store i64 " + inext + ", ptr " + ip);
-            self.ir.emit(&"  br label %" + loop_l);
+            self.ir.emit(&cp_l + ":");
+            self.ir.emit(
+                &"  " + self.ir.tmp() + " = call ptr @memcpy(ptr " + bufd + ", ptr " + data + ", i64 " + len + ")"
+            );
+            self.ir.emit(&"  br label %" + done_l);
 
             self.ir.emit(&done_l + ":");
             self.set_last(&buf, &"ptr");

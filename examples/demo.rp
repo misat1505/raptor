@@ -55,9 +55,7 @@ let idx = 2;
 if (users[idx].status matches AccountStatus::Deleted(timestamp)) {
     println(timestamp.pretty());
 } else {
-    println(
-        users[idx].status.debug() + " doesn't contain data of type 'Timestamp'."
-    );
+    println(users[idx].status.debug() + " doesn't contain data of type 'Timestamp'.");
 }
 
 for (let i = 0; i < users.size(); i += 1) {

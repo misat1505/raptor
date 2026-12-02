@@ -18,12 +18,7 @@ struct Product derives Debug, Clone, Json {
     }
 
     fn new(i64 id, str name, i64 price, Status status): Product {
-        return Product {
-            id: id,
-            name: name,
-            price: price,
-            status: status
-        };
+        return Product { id, name, price, status };
     }
 
     fn instance_method(self, i64 n): void {
@@ -40,16 +35,12 @@ struct Product derives Debug, Clone, Json {
     }
 };
 
-let product = Product {
-    id: 1,
-    name: "Bananas",
-    price: 433,
-    status: Status::OutOfStock
-};
-
 struct ProductRepository {
     Product[] products
 };
+
+
+let product = Product { id: 1, name: "Bananas", price: 433, status: Status::OutOfStock };
 
 println(product.get_total_price(&5) as str);
 println(product.status.foo(&Status::OutOfStock) as str);

@@ -135,7 +135,7 @@ icon_node(
 graph.edge("merge", "macro_expander", xlabel=" merged AST ")
 graph.edge("macro_expander", "checker", xlabel=" expanded AST ")
 graph.edge("checker", "name_mangler", xlabel=" checked AST ")
-graph.edge("name_mangler", "compiler", xlabel=" mangled AST ")
+graph.edge("name_mangler", "codegen", xlabel=" mangled AST ")
 
 with graph.subgraph(name="cluster_backends") as backends:
     backends.attr(
@@ -146,9 +146,9 @@ with graph.subgraph(name="cluster_backends") as backends:
 
     icon_node(
         backends,
-        "compiler",
-        "compiler",
-        "Compiler",
+        "codegen",
+        "codegen",
+        "Codegen",
         "#FFF7E6",
         "#F59E0B",
     )
@@ -156,7 +156,7 @@ with graph.subgraph(name="cluster_backends") as backends:
         backends,
         "llvm",
         "llvm",
-        "LLVM 18 tools",
+        "LLVM 18 tools\n(llc + clang)",
         "#F8FAFC",
         "#64748B",
     )
@@ -169,7 +169,7 @@ with graph.subgraph(name="cluster_backends") as backends:
         "#7C3AED",
     )
 
-    backends.edge("compiler", "llvm", xlabel=" LLVM IR ")
+    backends.edge("codegen", "llvm", xlabel=" LLVM IR ")
     backends.edge("llvm", "executable")
 
 graph.render(

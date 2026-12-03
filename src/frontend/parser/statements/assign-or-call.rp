@@ -65,6 +65,18 @@ extend Parser {
                         return ResultOptionStatementNode::Ok(OptionStatementNode::None);
                     },
                     OptionStatementNode::Some(n) {
+                        # `x = match (...) { ... }` already ends with a closing brace, so the
+                        # semicolon after a match / if expression is optional.
+                        if (n.value matches Statement::Assignment(assigned)) {
+                            if (assigned.value.value matches Expression::Lifting) {
+                                if (
+                                    self.current_token().category not matches TokenCategory::Semicolon
+                                ) {
+                                    return ResultOptionStatementNode::Ok(OptionStatementNode::Some(n));
+                                }
+                            }
+                        }
+
                         let semicolon_consumed = self.consume_must_be(&TokenCategory::Semicolon);
                         match (semicolon_consumed) {
                             ResultToken::Err(err) {
@@ -262,7 +274,7 @@ extend Parser {
                                             &"Cannot assign a value to expression like statement."
                                         ));
                                     }
-                                    match (self.parse_expression()) {
+                                    match (self.parse_value_expression()) {
                                         ResultOptionExpressionNode::Err(err) {
                                             return ResultOptionStatementNode::Err(err);
                                         },

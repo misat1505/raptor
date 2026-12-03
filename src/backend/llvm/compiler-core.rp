@@ -53,6 +53,10 @@ struct CompilerVar {
 # Same for `continue`: it targets the enclosing loop even from inside a switch,
 # so it needs marks that only loops (not switches) push.
 
+# One entry per `match` / `if` expression being compiled (innermost last): the slot that
+# receives the lifted value, the label every `lift` jumps to, the LLVM / Raptor type of
+# the first lifted value, and the locals / temps marks to release down to on `lift`.
+
 struct LLVMIRCodegen {
     IrBuilder ir,
     CompilerVar[] locals,
@@ -75,7 +79,14 @@ struct LLVMIRCodegen {
     str[] temps,
     i64[] loop_temp_marks,
     i64[] cont_marks,
-    i64[] cont_temp_marks
+    i64[] cont_temp_marks,
+    str[] lift_slots,
+    str[] lift_ends,
+    str[] lift_tys,
+    str[] lift_rtys,
+    i64[] lift_marks,
+    i64[] lift_temp_marks,
+    str last_lift_rty
 
     fn new(): LLVMIRCodegen {
         return LLVMIRCodegen {
@@ -107,7 +118,14 @@ struct LLVMIRCodegen {
             temps: [],
             loop_temp_marks: [],
             cont_marks: [],
-            cont_temp_marks: []
+            cont_temp_marks: [],
+            lift_slots: [],
+            lift_ends: [],
+            lift_tys: [],
+            lift_rtys: [],
+            lift_marks: [],
+            lift_temp_marks: [],
+            last_lift_rty: ""
         };
     }
 
@@ -765,7 +783,3 @@ struct LLVMIRCodegen {
         self.forget_temps_from(start);
     }
 };
-
-# ARC only: the slot may point at an immortal string literal that was bound
-# without a private copy. It must be made unique (rt_str_unique) before an
-# in-place write or before it is lent out as `&`, and it is never moved out.

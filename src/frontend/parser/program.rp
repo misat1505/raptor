@@ -96,6 +96,17 @@ extend Parser {
             }
         }
 
+        match (self.parse_lift_statement()) {
+            ResultOptionStatementNode::Err(err) {
+                return ResultOptionStatementNode::Err(err);
+            },
+            ResultOptionStatementNode::Ok(option_statement) {
+                if (option_statement matches OptionStatementNode::Some) {
+                    return ResultOptionStatementNode::Ok(option_statement);
+                }
+            }
+        }
+
         match (self.parse_let_variable_declaration()) {
             ResultOptionStatementNode::Err(err) {
                 return ResultOptionStatementNode::Err(err);

@@ -992,6 +992,12 @@ struct DocBuilder derives Debug {
             Statement::Match(match_stmt) {
                 result = self.match_doc(&match_stmt);
             },
+            Statement::Lift(lift_expr) {
+                result = Doc::Concat([
+                    self.assign_like(Doc::Text("lift"), &lift_expr.value),
+                    Doc::Text(";")
+                ]);
+            },
             Statement::Break {
                 result = Doc::Text("break;");
             },
@@ -1173,6 +1179,9 @@ struct DocBuilder derives Debug {
                 result = true;
             },
             Expression::MethodCall {
+                result = true;
+            },
+            Expression::Lifting {
                 result = true;
             },
             rest {}
@@ -1668,6 +1677,9 @@ struct DocBuilder derives Debug {
                     items.push(self.expr(&exprs[i].value));
                 }
                 result = DocBuilder.list("[", "]", &items, false);
+            },
+            Expression::Lifting(lifting_statement) {
+                result = self.stmt(&lifting_statement.value);
             },
             Expression::EnumLiteral(enum_literal) {
                 let name = enum_literal.enum_name.value + "::" + enum_literal.variant_name.value;

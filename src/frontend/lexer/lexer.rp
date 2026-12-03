@@ -1003,6 +1003,9 @@ struct Lexer derives Debug {
             if (value == "let") {
                 return OptionTokenCategory::Some(TokenCategory::Let);
             }
+            if (value == "lift") {
+                return OptionTokenCategory::Some(TokenCategory::Lift);
+            }
             return OptionTokenCategory::None;
         }
         if (first == 'm') {

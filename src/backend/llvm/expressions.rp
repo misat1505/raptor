@@ -1043,9 +1043,6 @@ extend LLVMIRCodegen {
         self.ir.emit(&"  store i64 " + nlen + ", ptr " + len_p);
     }
 
-    # `char[]` keeps one BYTE per element (kind 2 in the vector header), so it can
-    # be copied to / from a `str` with a single memcpy. Every other vector keeps
-    # 8-byte slots.
     fn rty_is_byte_vec(&str rty): bool {
         return LLVMIRCodegen.llvm_rty_element(&rty) == "char";
     }
@@ -1355,6 +1352,9 @@ extend LLVMIRCodegen {
                     return "";
                 }
                 return self.locals[li].rty;
+            },
+            Expression::Lifting {
+                return self.last_lift_rty;
             },
             Expression::FieldAccess(fa) {
                 let base = self.expr_rtype(&fa.instance);
@@ -2183,7 +2183,15 @@ extend LLVMIRCodegen {
             let data = self.ir.tmp();
             self.ir.emit(&"  " + data + " = call ptr @malloc(i64 " + len + ")");
             self.ir.emit(
-                &"  " + self.ir.tmp() + " = call ptr @memcpy(ptr " + data + ", ptr " + s + ", i64 " + len + ")"
+                &"  "
+                    + self.ir.tmp()
+                    + " = call ptr @memcpy(ptr "
+                    + data
+                    + ", ptr "
+                    + s
+                    + ", i64 "
+                    + len
+                    + ")"
             );
             let d_p = self.ir.tmp();
             self.ir.emit(&"  " + d_p + " = getelementptr i8, ptr " + vec + ", i64 8");
@@ -2225,7 +2233,15 @@ extend LLVMIRCodegen {
 
             self.ir.emit(&cp_l + ":");
             self.ir.emit(
-                &"  " + self.ir.tmp() + " = call ptr @memcpy(ptr " + bufd + ", ptr " + data + ", i64 " + len + ")"
+                &"  "
+                    + self.ir.tmp()
+                    + " = call ptr @memcpy(ptr "
+                    + bufd
+                    + ", ptr "
+                    + data
+                    + ", i64 "
+                    + len
+                    + ")"
             );
             self.ir.emit(&"  br label %" + done_l);
 
@@ -2891,8 +2907,67 @@ extend LLVMIRCodegen {
             Expression::EnumLiteral(el) {
                 self.compile_enum_literal(&el);
             },
+            Expression::Lifting(statement) {
+                self.compile_lifting(&statement);
+            },
             Expression::MethodCall {}
         }
+    }
+
+    fn compile_lifting(self, &StatementNode statement): void {
+        let id = self.local_id;
+        self.local_id += 1;
+        let slot = "%lift." + id as str + ".slot";
+        self.allocas.push("  " + slot + " = alloca i64");
+        let end_l = self.ir.label(&"lift.end");
+
+        self.lift_slots.push(slot);
+        self.lift_ends.push(end_l);
+        self.lift_tys.push("");
+        self.lift_rtys.push("");
+        self.lift_marks.push(self.locals.size());
+        self.lift_temp_marks.push(self.temps.size());
+
+        self.compile_statement(&statement);
+
+        # Every branch left through `lift`; this point is only reached by the
+        # (unreachable) fall-through blocks the statement leaves behind.
+        self.ir.emit(&"  br label %" + end_l);
+        self.ir.emit(&end_l + ":");
+        self.has_terminator = false;
+
+        let top = self.lift_slots.size() - 1;
+        let lifted_ty = self.lift_tys[top];
+        let lifted_rty = self.lift_rtys[top];
+        let kept_slots: str[] = [];
+        let kept_ends: str[] = [];
+        let kept_tys: str[] = [];
+        let kept_rtys: str[] = [];
+        let kept_marks: i64[] = [];
+        let kept_temp_marks: i64[] = [];
+        for (let i = 0; i < top; i += 1) {
+            kept_slots.push(self.lift_slots[i]);
+            kept_ends.push(self.lift_ends[i]);
+            kept_tys.push(self.lift_tys[i]);
+            kept_rtys.push(self.lift_rtys[i]);
+            kept_marks.push(self.lift_marks[i]);
+            kept_temp_marks.push(self.lift_temp_marks[i]);
+        }
+        self.lift_slots = kept_slots;
+        self.lift_ends = kept_ends;
+        self.lift_tys = kept_tys;
+        self.lift_rtys = kept_rtys;
+        self.lift_marks = kept_marks;
+        self.lift_temp_marks = kept_temp_marks;
+
+        self.last_lift_rty = lifted_rty;
+        if (lifted_ty == "") {
+            self.set_last(&"0", &"i64");
+            return;
+        }
+        let value = self.ir.tmp();
+        self.ir.emit(&"  " + value + " = load " + lifted_ty + ", ptr " + slot);
+        self.set_last(&value, &lifted_ty);
     }
 
     fn compile_short_circuit(self, &ExpressionNode left, &ExpressionNode right, bool is_and): void {
@@ -2946,10 +3021,3 @@ extend LLVMIRCodegen {
         self.set_last(&r, &"i1");
     }
 };
-
-# Operands of a left-nested `a + b + c + ...` whose result is a str, in source
-# order. Anything that is not such an addition is a single operand.
-# `a + b + c + ...` (3+ operands, str result): measure every operand first, then
-# allocate the result ONCE and copy each piece into place. The naive lowering
-# allocated, filled and freed one intermediate string per `+`.
-# Returns false (and emits nothing) when the expression is not such a chain.

@@ -104,11 +104,6 @@ struct IrBuilder {
         return name;
     }
 
-    # A payload-less enum variant (`None`, `Ok`, ...) never changes, so every use can
-    # share ONE constant object instead of allocating a fresh one. Under ARC it is
-    # immortal (refcount -1): retain/release ignore it and it is never dropped.
-    # The pointer returned is the global itself; ARC callers add the 16-byte header
-    # offset (see `compile_enum_literal`).
     fn unit_enum_global(self, &str enum_name, i64 tag, bool arc): str {
         let name = "@.unit." + enum_name + "." + tag as str;
         for (let i = 0; i < self.unit_enums.size(); i += 1) {
@@ -161,7 +156,8 @@ struct IrBuilder {
         if (self.header.data.size() > 0) {
             sep = "\n";
         }
-        return self.header.to_string() + sep + self.globals.to_string() + sep + self.lines.to_string();
+        return
+            self.header.to_string() + sep + self.globals.to_string() + sep + self.lines.to_string();
     }
 
     fn emit_arc_runtime(self): void {

@@ -80,7 +80,8 @@ enum TokenCategory derives Debug {
     Not,
     Extend,
     Interface,
-    Implements
+    Implements,
+    Lift
 
     fn tag(self): i64 {
         match (self) {
@@ -320,6 +321,9 @@ enum TokenCategory derives Debug {
             },
             TokenCategory::Implements {
                 return 78;
+            },
+            TokenCategory::Lift {
+                return 79;
             }
         }
     }
@@ -566,6 +570,9 @@ enum TokenCategory derives Debug {
             },
             TokenCategory::Implements {
                 return "implements";
+            },
+            TokenCategory::Lift {
+                return "lift";
             }
         }
     }
@@ -584,6 +591,3 @@ struct Token derives Debug {
     TokenValue value,
     Span span
 };
-
-# Numeric tag of the variant. Comparing categories through `debug()` builds a string for
-# each side on every call, and the parser does that for nearly every token.

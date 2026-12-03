@@ -194,6 +194,9 @@ struct NameMangler {
             Statement::Expression(expr) {
                 NameMangler.process_expression(&expr);
             },
+            Statement::Lift(value) {
+                NameMangler.process_expression(&value);
+            },
             Statement::Break {},
             Statement::Continue {},
             Statement::Import {}
@@ -279,6 +282,9 @@ struct NameMangler {
             },
             Expression::EnumLiteral(el) {
                 NameMangler.process_optional_expression(&el.variant_value);
+            },
+            Expression::Lifting(statement) {
+                NameMangler.process_statement(&statement);
             },
             Expression::MethodCall(call) {
                 NameMangler.process_expression(&call.instance);

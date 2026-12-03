@@ -79,7 +79,7 @@ extend Parser {
             return ResultOptionStatementNode::Err(err);
         }
 
-        match (self.parse_expression()) {
+        match (self.parse_value_expression()) {
             ResultOptionExpressionNode::Err(err) {
                 return ResultOptionStatementNode::Err(err);
             },
@@ -117,6 +117,18 @@ extend Parser {
                         return ResultOptionStatementNode::Ok(OptionStatementNode::None);
                     },
                     OptionStatementNode::Some(declaration) {
+                        # `let x = match (...) { ... }` already ends with a closing brace, so
+                        # the semicolon after a match / if expression is optional.
+                        if (declaration.value matches Statement::Declaration(declared)) {
+                            if (declared.value.value matches Expression::Lifting) {
+                                if (
+                                    self.current_token().category not matches TokenCategory::Semicolon
+                                ) {
+                                    return ResultOptionStatementNode::Ok(OptionStatementNode::Some(declaration));
+                                }
+                            }
+                        }
+
                         match (self.consume_must_be(&TokenCategory::Semicolon)) {
                             ResultToken::Err(err) {
                                 return ResultOptionStatementNode::Err(err);

@@ -1,0 +1,2 @@
+compile: fail
+compile-stderr-contains: "Method 'add' expects 1 argument(s), got 0."

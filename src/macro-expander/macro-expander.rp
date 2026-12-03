@@ -1,7 +1,3 @@
-# ============================================================
-# Mirrors `src/macro_expander/macro_expander.rs`
-# ============================================================
-
 import "../common/errors.rp";
 import "../common/span.rp";
 import "../common/position.rp";
@@ -10,332 +6,811 @@ import "../frontend/parser/ast.rp";
 import "../frontend/parser/parser-results.rp";
 
 
-struct MacroExpander {
-    str[] supported_derives,
-    MacroExpanderError[] errors
-};
-
-# Snapshot declared types so we can insert functions while iterating.
-
-# ---------- AST construction helpers (macro_node) ----------
-
-# Optional declared type carrier for lookups (parser has no OptionDeclaredType).
 enum OptionDeclaredType {
     Some(DeclaredType),
     None
 };
 
+enum ExpansionStrategy {
+    FunctionBased,
+    MethodBased
+};
 
-fn macro_expander_new(): MacroExpander {
-    return MacroExpander { supported_derives: ["Debug", "Json", "Clone"], errors: [] };
-}
+struct SbEmit {
+    StatementNode[] stmts,
+    str pending
+};
 
-fn macro_expander_run(&MacroExpander me, &Program program): void {
-    macro_expander_expand_derive_macros(&me, &program);
-}
+struct SbFormat {
+    str derive_name,
+    str plain_method,
+    str sb_method,
+    str fn_suffix,
+    str char_quote,
+    str vector_separator,
+    str nested_vector_literal,
+    bool nest_vectors,
+    str unprintable_literal
+};
 
-fn macro_expander_expand_derive_macros(&MacroExpander me, &Program program): void {
-    let types: DeclaredType[] = [];
-    for (let i = 0; i < vector_size(&program.declared_types); i += 1) {
-        vector_push(&types, program.declared_types[i].value);
+struct MacroExpander {
+    str[] supported_derives,
+    MacroExpanderError[] errors
+
+    fn new(): MacroExpander {
+        return MacroExpander { supported_derives: ["Debug", "Json", "Clone"], errors: [] };
     }
 
-    for (let i = 0; i < vector_size(&types); i += 1) {
-        macro_expander_expand_derive_macros_of_type(&me, &program, types[i]);
+    fn run(self, &Program program): void {
+        self.inject_prelude(&program);
+        if (self.errors.size() > 0) {
+            return;
+        }
+        self.expand_derive_macros(&program);
     }
-}
 
-fn macro_expander_expand_derive_macros_of_type(
-    &MacroExpander me,
-    &Program program,
-    DeclaredType declared_type
-): void {
-    let type_name = "";
-    let type_derives: IdentifierNode[] = [];
+    fn expand_derive_macros(self, &Program program): void {
+        let types: DeclaredType[] = [];
+        for (let i = 0; i < program.declared_types.size(); i += 1) {
+            types.push(program.declared_types[i].value);
+        }
 
-    match (declared_type) {
-        DeclaredType::Enum(enum_declaration) {
-            type_name = enum_declaration.identifier.value;
-            type_derives = enum_declaration.enum_derives;
-        },
-        DeclaredType::Struct(struct_declaration) {
-            type_name = struct_declaration.identifier.value;
-            type_derives = struct_declaration.struct_derives;
+        for (let i = 0; i < types.size(); i += 1) {
+            self.expand_derive_macros_of_type(&program, &types[i]);
         }
     }
 
-    for (let i = 0; i < vector_size(&type_derives); i += 1) {
-        let derive = type_derives[i];
-        let is_supported = false;
-        for (let j = 0; j < vector_size(&me.supported_derives); j += 1) {
-            if (me.supported_derives[j] == derive.value) {
-                is_supported = true;
+    fn expand_derive_macros_of_type(self, &Program program, &DeclaredType declared_type): void {
+        let type_derives = match (declared_type) {
+            DeclaredType::Enum(enum_declaration) {
+                lift enum_declaration.enum_derives;
+            },
+            DeclaredType::Struct(struct_declaration) {
+                lift struct_declaration.struct_derives;
+            }
+        };
+
+        for (let i = 0; i < type_derives.size(); i += 1) {
+            let derive = type_derives[i];
+            let is_supported = false;
+            for (let j = 0; j < self.supported_derives.size(); j += 1) {
+                if (self.supported_derives[j] == derive.value) {
+                    is_supported = true;
+                }
+            }
+
+            if (!is_supported) {
+                continue;
+            }
+
+            if (derive.value == "Debug") {
+                self.derive_debug(&program, &declared_type, derive.span);
+            } else if (derive.value == "Json") {
+                self.derive_json(&program, &declared_type, derive.span);
+            } else if (derive.value == "Clone") {
+                self.derive_clone(&program, &declared_type, derive.span);
+            }
+        }
+    }
+
+    fn insert_method(
+        self,
+        &DeclaredType type_declaration,
+        &TypeMethod method_declaration,
+        &Span derive_span
+    ): void {
+        let method_name = method_declaration.identifier.value;
+        let node = TypeMethodNode { value: method_declaration, span: Span.default() };
+
+        match (type_declaration) {
+            DeclaredType::Enum(enum_declaration) {
+                if (!self.has_collision(&enum_declaration.methods, method_name, &derive_span)) {
+                    enum_declaration.methods.push(node);
+                }
+            },
+            DeclaredType::Struct(struct_declaration) {
+                if (!self.has_collision(&struct_declaration.methods, method_name, &derive_span)) {
+                    struct_declaration.methods.push(node);
+                }
+            }
+        }
+    }
+
+    fn has_collision(self, &TypeMethodNode[] methods, str method_name, &Span derive_span): bool {
+        for (let i = 0; i < methods.size(); i += 1) {
+            if (methods[i].value.identifier.value == method_name) {
+                self.errors.push(
+                    MacroExpanderError.at(
+                        ErrorSeverity::HIGH,
+                        "Method '"
+                            + method_name
+                            + "' conflicts with a method generated by a derive macro. Remove the manually declared method or remove the corresponding derive.",
+                        derive_span
+                    )
+                );
+                return true;
             }
         }
 
-        if (!is_supported) {
-            let available = str_join(me.supported_derives, ", ");
-            vector_push(
-                &me.errors,
-                macro_expander_error_at(
-                    ErrorSeverity::HIGH,
-                    "Use of unsupported derive macro '"
-                        + derive.value
-                        + "' on type '"
-                        + type_name
-                        + "'. Available derive macros: "
-                        + available
-                        + ".",
-                    derive.span
-                )
-            );
-            continue;
+        return false;
+    }
+
+    fn insert_function(
+        self,
+        &Program program,
+        &FunctionDeclaration function,
+        &Span derive_span
+    ): void {
+        let function_name = function.identifier.value;
+
+        for (let i = 0; i < program.functions.size(); i += 1) {
+            if (program.functions[i].value.identifier.value == function_name) {
+                self.errors.push(
+                    MacroExpanderError.at(
+                        ErrorSeverity::HIGH,
+                        "Function '"
+                            + function_name
+                            + "' conflicts with a function generated by a derive macro. Remove the manually declared function or remove the corresponding derive.",
+                        derive_span
+                    )
+                );
+                return;
+            }
         }
 
-        if (derive.value == "Debug") {
-            macro_expander_derive_debug(&me, &program, declared_type, derive.span);
-        } else if (derive.value == "Json") {
-            macro_expander_derive_json(&me, &program, declared_type, derive.span);
-        } else if (derive.value == "Clone") {
-            macro_expander_derive_clone(&me, &program, declared_type, derive.span);
+        program.functions.push(FunctionDeclarationNode { value: function, span: Span.default() });
+    }
+
+    fn ident(&str value): IdentifierNode {
+        return IdentifierNode { value, span: Span.default() };
+    }
+
+    fn expr(&Expression value): ExpressionNode {
+        return ExpressionNode { value, span: Span.default() };
+    }
+
+    fn stmt(&Statement value): StatementNode {
+        return StatementNode { value, span: Span.default() };
+    }
+
+    fn type(&Type value): TypeNode {
+        return TypeNode { value, span: Span.default() };
+    }
+
+    fn block(&StatementNode[] statements): BlockNode {
+        return BlockNode { value: Block { statements }, span: Span.default() };
+    }
+
+    fn str_lit(&str s): Expression {
+        return Expression::Literal(Literal::String(s));
+    }
+
+    fn i64_lit(i64 n): Expression {
+        return Expression::Literal(Literal::I64(n));
+    }
+
+    fn var(&str name): Expression {
+        return Expression::Variable(name);
+    }
+
+    fn addition(&Expression left, &Expression right): Expression {
+        return Expression::Addition(BinaryExpression {
+            left: MacroExpander.expr(&left),
+            right: MacroExpander.expr(&right)
+        });
+    }
+
+    fn less(&Expression left, &Expression right): Expression {
+        return Expression::Less(BinaryExpression {
+            left: MacroExpander.expr(&left),
+            right: MacroExpander.expr(&right)
+        });
+    }
+
+    fn field_access(&str instance, &str field): Expression {
+        return Expression::FieldAccess(FieldAccessExpression {
+            instance: MacroExpander.expr(&MacroExpander.var(&instance)),
+            field: MacroExpander.ident(&field)
+        });
+    }
+
+    fn index(&str collection, &str index): Expression {
+        return Expression::Index(IndexExpression {
+            collection: MacroExpander.expr(&MacroExpander.var(&collection)),
+            index: MacroExpander.expr(&MacroExpander.var(&index))
+        });
+    }
+
+    fn cast_to_str(&Expression value): Expression {
+        return Expression::Casting(CastingExpression {
+            value: MacroExpander.expr(&value),
+            to_type: MacroExpander.type(&Type::Str)
+        });
+    }
+
+    fn call_ref(&str fn_name, &Expression arg): Expression {
+        let args: ArgumentNode[] = [];
+        args.push(
+            ArgumentNode {
+                value: Argument { value: MacroExpander.expr(&arg), passed_by: PassedBy::Reference },
+                span: Span.default()
+            }
+        );
+        return Expression::FunctionCall(FunctionCallExpression {
+            identifier: MacroExpander.ident(&fn_name),
+            arguments: args
+        });
+    }
+
+    fn method_call_ref(&Expression entity_name, &str method_name): Expression {
+        return Expression::MethodCall(MethodCallExpression {
+            instance: MacroExpander.expr(&entity_name),
+            target: MethodCallTarget::Unresolved,
+            field: MacroExpander.ident(&method_name),
+            arguments: []
+        });
+    }
+
+    fn return_expr(&Expression e): Statement {
+        return Statement::Return(OptionExpressionNode::Some(MacroExpander.expr(&e)));
+    }
+
+    fn let_(&str name, &Expression value, &OptionTypeNode var_type): Statement {
+        return Statement::Declaration(DeclarationStatement {
+            identifier: MacroExpander.ident(&name),
+            var_type,
+            value: MacroExpander.expr(&value)
+        });
+    }
+
+    fn assign(&str name, &Expression value): Statement {
+        return Statement::Assignment(AssignmentStatement {
+            identifier: MacroExpander.ident(&name),
+            accessors: [],
+            value: MacroExpander.expr(&value)
+        });
+    }
+
+    fn append_str(&str result_var, &Expression piece): Statement {
+        return MacroExpander.assign(
+            &result_var,
+            &MacroExpander.addition(&MacroExpander.var(&result_var), &piece)
+        );
+    }
+
+    fn combine_strings(&Expression[] expressions): Expression {
+        if (expressions.size() == 0) {
+            return MacroExpander.str_lit(&"");
+        }
+        let result = expressions[0];
+        for (let i = 1; i < expressions.size(); i += 1) {
+            result = MacroExpander.addition(&result, &expressions[i]);
+        }
+        return result;
+    }
+
+    fn param_ref(&str type_name, &str param_name): ParameterNode {
+        return ParameterNode {
+            value: Parameter {
+                passed_by: PassedBy::Reference,
+                parameter_type: MacroExpander.type(&Type::Unresolved(type_name)),
+                identifier: MacroExpander.ident(&param_name)
+            },
+            span: Span.default()
+        };
+    }
+
+    fn find_declared_type(&Program program, str name): OptionDeclaredType {
+        for (let i = 0; i < program.declared_types.size(); i += 1) {
+            let dt = program.declared_types[i].value;
+            let n = match (dt) {
+                DeclaredType::Struct(s) {
+                    lift s.identifier.value;
+                },
+                DeclaredType::Enum(e) {
+                    lift e.identifier.value;
+                }
+            };
+            if (n == name) {
+                return OptionDeclaredType::Some(dt);
+            }
+        }
+        return OptionDeclaredType::None;
+    }
+
+    fn type_has_derive(&Program program, str type_name, str derive_name): bool {
+        let found = MacroExpander.find_declared_type(&program, type_name);
+        match (found) {
+            OptionDeclaredType::None {
+                return false;
+            },
+            OptionDeclaredType::Some(dt) {
+                let type_derives = match (dt) {
+                    DeclaredType::Struct(s) {
+                        lift s.struct_derives;
+                    },
+                    DeclaredType::Enum(e) {
+                        lift e.enum_derives;
+                    }
+                };
+                for (let i = 0; i < type_derives.size(); i += 1) {
+                    if (type_derives[i].value == derive_name) {
+                        return true;
+                    }
+                }
+                return false;
+            }
         }
     }
-}
 
-fn macro_expander_insert_function(
-    &MacroExpander me,
-    &Program program,
-    FunctionDeclaration function,
-    Span derive_span
-): void {
-    let function_name = function.identifier.value;
+    fn function_exists(&Program program, str name): bool {
+        for (let i = 0; i < program.functions.size(); i += 1) {
+            if (program.functions[i].value.identifier.value == name) {
+                return true;
+            }
+        }
+        return false;
+    }
 
-    for (let i = 0; i < vector_size(&program.functions); i += 1) {
-        if (program.functions[i].value.identifier.value == function_name) {
-            vector_push(
-                &me.errors,
-                macro_expander_error_at(
-                    ErrorSeverity::HIGH,
-                    "Function '"
-                        + function_name
-                        + "' conflicts with a function generated by a derive macro. Remove the manually declared function or remove the corresponding derive.",
-                    derive_span
+    fn sb_format_debug(): SbFormat {
+        return SbFormat {
+            derive_name: "Debug",
+            plain_method: "debug",
+            sb_method: "debug_sb",
+            fn_suffix: "_debug",
+            char_quote: "'",
+            vector_separator: ", ",
+            nested_vector_literal: "<vector>",
+            nest_vectors: false,
+            unprintable_literal: "<unprintable>"
+        };
+    }
+
+    fn sb_format_json(): SbFormat {
+        return SbFormat {
+            derive_name: "Json",
+            plain_method: "json_encode",
+            sb_method: "json_encode_sb",
+            fn_suffix: "_json_encode",
+            char_quote: "\"",
+            vector_separator: ",",
+            nested_vector_literal: "[]",
+            nest_vectors: true,
+            unprintable_literal: "null"
+        };
+    }
+
+    fn emit_new(): SbEmit {
+        return SbEmit { stmts: [], pending: "" };
+    }
+
+    fn emit_flush(&SbEmit e): void {
+        if (e.pending.size() > 0) {
+            e.stmts.push(MacroExpander.sb_push_str_stmt(MacroExpander.str_lit(&e.pending)));
+            e.pending = "";
+        }
+    }
+
+    fn emit_lit(&SbEmit e, str text): void {
+        e.pending = e.pending + text;
+    }
+
+    fn emit_stmt(&SbEmit e, StatementNode statement): void {
+        MacroExpander.emit_flush(&e);
+        e.stmts.push(statement);
+    }
+
+    fn emit_finish(&SbEmit e): StatementNode[] {
+        MacroExpander.emit_flush(&e);
+        return e.stmts;
+    }
+
+    fn arg(&Expression value, &PassedBy passed_by): ArgumentNode {
+        return ArgumentNode {
+            value: Argument { value: MacroExpander.expr(&value), passed_by },
+            span: Span.default()
+        };
+    }
+
+    fn method_call_expr(
+        &Expression instance,
+        &str method_name,
+        &ArgumentNode[] arguments
+    ): Expression {
+        return Expression::MethodCall(MethodCallExpression {
+            instance: MacroExpander.expr(&instance),
+            target: MethodCallTarget::Unresolved,
+            field: MacroExpander.ident(&method_name),
+            arguments
+        });
+    }
+
+    fn sb_push_str_stmt(Expression value): StatementNode {
+        return MacroExpander.stmt(
+            &Statement::Expression(MacroExpander.expr(
+                &MacroExpander.method_call_expr(
+                    &MacroExpander.var(&"sb"),
+                    &"push_str",
+                    &[MacroExpander.arg(&value, &PassedBy::Reference)]
+                )
+            ))
+        );
+    }
+
+    fn sb_push_char_stmt(Expression value): StatementNode {
+        let is_nul = Expression::Equal(BinaryExpression {
+            left: MacroExpander.expr(&value),
+            right: MacroExpander.expr(&Expression::Literal(Literal::Char('\0')))
+        });
+        let push_char = MacroExpander.stmt(
+            &Statement::Expression(MacroExpander.expr(
+                &MacroExpander.method_call_expr(
+                    &MacroExpander.var(&"sb"),
+                    &"push_char",
+                    &[MacroExpander.arg(&value, &PassedBy::Value)]
+                )
+            ))
+        );
+
+        return MacroExpander.stmt(
+            &Statement::Conditional(ConditionalStatement {
+                condition: MacroExpander.expr(&is_nul),
+                if_block: MacroExpander.block(
+                    &[MacroExpander.sb_push_str_stmt(MacroExpander.str_lit(&"\\0"))]
+                ),
+                else_block: OptionBlockNode::Some(MacroExpander.block(&[push_char]))
+            })
+        );
+    }
+
+    fn type_has_method(&Program program, str type_name, str method_name): bool {
+        for (let i = 0; i < program.declared_types.size(); i += 1) {
+            let methods: TypeMethodNode[] = [];
+            let name = "";
+            match (program.declared_types[i].value) {
+                DeclaredType::Struct(s) {
+                    name = s.identifier.value;
+                    methods = s.methods;
+                },
+                DeclaredType::Enum(e) {
+                    name = e.identifier.value;
+                    methods = e.methods;
+                }
+            }
+            if (name != type_name) {
+                continue;
+            }
+            for (let j = 0; j < methods.size(); j += 1) {
+                if (methods[j].value.identifier.value == method_name) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    fn is_number_like(Type ty): bool {
+        match (ty) {
+            Type::Bool {
+                return true;
+            },
+            Type::F64 {
+                return true;
+            },
+            Type::I8 {
+                return true;
+            },
+            Type::I16 {
+                return true;
+            },
+            Type::I32 {
+                return true;
+            },
+            Type::I64 {
+                return true;
+            },
+            Type::U8 {
+                return true;
+            },
+            Type::U16 {
+                return true;
+            },
+            Type::U32 {
+                return true;
+            },
+            Type::U64 {
+                return true;
+            },
+            rest {
+                return false;
+            }
+        }
+    }
+
+    fn sb_emit_value(
+        &Program program,
+        &SbEmit e,
+        &SbFormat f,
+        Type ty,
+        Expression expression,
+        str ctx,
+        bool in_vector
+    ): void {
+        match (ty) {
+            Type::Str {
+                MacroExpander.emit_lit(&e, "\"");
+                MacroExpander.emit_stmt(&e, MacroExpander.sb_push_str_stmt(expression));
+                MacroExpander.emit_lit(&e, "\"");
+            },
+            Type::Char {
+                MacroExpander.emit_lit(&e, f.char_quote);
+                MacroExpander.emit_stmt(&e, MacroExpander.sb_push_char_stmt(expression));
+                MacroExpander.emit_lit(&e, f.char_quote);
+            },
+            Type::Unresolved(type_name) {
+                MacroExpander.sb_emit_dependency(&program, &e, &f, type_name, expression, ctx);
+            },
+            Type::Vector(inner_type) {
+                if (in_vector && !f.nest_vectors) {
+                    MacroExpander.emit_lit(&e, f.nested_vector_literal);
+                } else {
+                    MacroExpander.sb_emit_vector(&program, &e, &f, inner_type, expression, ctx);
+                }
+            },
+            rest {
+                if (MacroExpander.is_number_like(ty)) {
+                    MacroExpander.emit_stmt(
+                        &e,
+                        MacroExpander.sb_push_str_stmt(MacroExpander.cast_to_str(&expression))
+                    );
+                } else {
+                    MacroExpander.emit_lit(&e, f.unprintable_literal);
+                }
+            }
+        }
+    }
+
+    fn sb_emit_dependency(
+        &Program program,
+        &SbEmit e,
+        &SbFormat f,
+        str type_name,
+        Expression expression,
+        str ctx
+    ): void {
+        let snake = to_snake_case(&type_name);
+        let sb_fn_name = snake + f.fn_suffix + "_sb";
+        let plain_fn_name = snake + f.fn_suffix;
+
+        let has_derive = MacroExpander.type_has_derive(&program, type_name, f.derive_name);
+
+        let has_sb_method =
+            has_derive || MacroExpander.type_has_method(&program, type_name, f.sb_method);
+
+        let has_sb_fn = has_derive || MacroExpander.function_exists(&program, sb_fn_name);
+
+        let has_plain_method = MacroExpander.type_has_method(&program, type_name, f.plain_method);
+
+        if (has_sb_method) {
+            MacroExpander.emit_stmt(
+                &e,
+                MacroExpander.stmt(
+                    &Statement::Expression(MacroExpander.expr(
+                        &MacroExpander.method_call_expr(
+                            &expression,
+                            &f.sb_method,
+                            &[MacroExpander.arg(&MacroExpander.var(&"sb"), &PassedBy::Reference)]
+                        )
+                    ))
                 )
             );
             return;
         }
+
+        if (has_sb_fn) {
+            MacroExpander.emit_stmt(
+                &e,
+                MacroExpander.stmt(
+                    &Statement::Expression(MacroExpander.expr(
+                        &MacroExpander.call_ref(&sb_fn_name, &expression)
+                    ))
+                )
+            );
+            return;
+        }
+
+        let temp = ctx + "_dep";
+        let plain_call = MacroExpander.method_call_expr(&expression, &f.plain_method, &[]);
+
+        if (!has_plain_method) {
+            plain_call = MacroExpander.call_ref(&plain_fn_name, &expression);
+        }
+
+        MacroExpander.emit_stmt(
+            &e,
+            MacroExpander.stmt(&MacroExpander.let_(&temp, &plain_call, &OptionTypeNode::None))
+        );
+
+        MacroExpander.emit_stmt(&e, MacroExpander.sb_push_str_stmt(MacroExpander.var(&temp)));
     }
 
-    vector_push(&program.functions, FunctionDeclarationNode { value: function, span: me_span() });
-}
+    fn sb_emit_vector(
+        &Program program,
+        &SbEmit e,
+        &SbFormat f,
+        Type inner_type,
+        Expression expression,
+        str ctx
+    ): void {
+        let vector_variable = ctx + "_vec";
+        let index_variable = ctx + "_i";
 
-fn to_snake_case(str value): str {
-    let result = "";
-    for (let i = 0; i < str_len(value); i += 1) {
+        MacroExpander.emit_lit(&e, "[");
+
+        MacroExpander.emit_stmt(
+            &e,
+            MacroExpander.stmt(
+                &MacroExpander.let_(&vector_variable, &expression, &OptionTypeNode::None)
+            )
+        );
+        MacroExpander.emit_stmt(
+            &e,
+            MacroExpander.stmt(
+                &MacroExpander.let_(
+                    &index_variable,
+                    &MacroExpander.i64_lit(0),
+                    &OptionTypeNode::None
+                )
+            )
+        );
+
+        let body = MacroExpander.emit_new();
+        MacroExpander.emit_stmt(
+            &body,
+            MacroExpander.stmt(
+                &Statement::Conditional(ConditionalStatement {
+                    condition: MacroExpander.expr(
+                        &MacroExpander.less(
+                            &MacroExpander.i64_lit(0),
+                            &MacroExpander.var(&index_variable)
+                        )
+                    ),
+                    if_block: MacroExpander.block(
+                        &[
+                            MacroExpander.sb_push_str_stmt(
+                                MacroExpander.str_lit(&f.vector_separator)
+                            )
+                        ]
+                    ),
+                    else_block: OptionBlockNode::None
+                })
+            )
+        );
+        MacroExpander.sb_emit_value(
+            &program,
+            &body,
+            &f,
+            inner_type,
+            MacroExpander.index(&vector_variable, &index_variable),
+            ctx + "_e",
+            true
+        );
+        MacroExpander.emit_stmt(
+            &body,
+            MacroExpander.stmt(
+                &MacroExpander.assign(
+                    &index_variable,
+                    &MacroExpander.addition(
+                        &MacroExpander.var(&index_variable),
+                        &MacroExpander.i64_lit(1)
+                    )
+                )
+            )
+        );
+
+        MacroExpander.emit_stmt(
+            &e,
+            MacroExpander.stmt(
+                &Statement::WhileLoop(WhileLoopStatement {
+                    condition: MacroExpander.expr(
+                        &MacroExpander.less(
+                            &MacroExpander.var(&index_variable),
+                            &MacroExpander.call_ref(
+                                &"vector_size",
+                                &MacroExpander.var(&vector_variable)
+                            )
+                        )
+                    ),
+                    block: MacroExpander.block(&MacroExpander.emit_finish(&body))
+                })
+            )
+        );
+        MacroExpander.emit_lit(&e, "]");
+    }
+
+    fn sb_param(): ParameterNode {
+        return MacroExpander.param_ref(&"StringBuilder", &"sb");
+    }
+
+    fn sb_type(): TypeNode {
+        return MacroExpander.type(&Type::Unresolved("StringBuilder"));
+    }
+
+    fn sb_new_stmt(): StatementNode {
+        return MacroExpander.stmt(
+            &MacroExpander.let_(
+                &"sb",
+                &MacroExpander.method_call_expr(&MacroExpander.var(&"StringBuilder"), &"new", &[]),
+                &OptionTypeNode::None
+            )
+        );
+    }
+
+    fn sb_return_string_stmt(): StatementNode {
+        return MacroExpander.stmt(
+            &MacroExpander.return_expr(
+                &MacroExpander.method_call_expr(&MacroExpander.var(&"sb"), &"to_string", &[])
+            )
+        );
+    }
+
+    fn sb_install(
+        &MacroExpander me,
+        &DeclaredType declared_type,
+        &SbFormat f,
+        &BlockNode method_block,
+        &Span derive_span
+    ): void {
+        let sb_method = TypeMethod {
+            identifier: MacroExpander.ident(&f.sb_method),
+            self_identifier: OptionIdentifierNode::Some(MacroExpander.ident(&"self")),
+            parameters: [MacroExpander.sb_param()],
+            return_type: MacroExpander.sb_type(),
+            block: method_block
+        };
+        me.insert_method(&declared_type, &sb_method, &derive_span);
+
+        let plain_method = TypeMethod {
+            identifier: MacroExpander.ident(&f.plain_method),
+            self_identifier: OptionIdentifierNode::Some(MacroExpander.ident(&"self")),
+            parameters: [],
+            return_type: MacroExpander.type(&Type::Str),
+            block: MacroExpander.block(
+                &[
+                    MacroExpander.sb_new_stmt(),
+                    MacroExpander.stmt(
+                        &Statement::Expression(MacroExpander.expr(
+                            &MacroExpander.method_call_expr(
+                                &MacroExpander.var(&"self"),
+                                &f.sb_method,
+                                &[
+                                    MacroExpander.arg(
+                                        &MacroExpander.var(&"sb"),
+                                        &PassedBy::Reference
+                                    )
+                                ]
+                            )
+                        ))
+                    ),
+                    MacroExpander.sb_return_string_stmt()
+                ]
+            )
+        };
+        me.insert_method(&declared_type, &plain_method, &derive_span);
+    }
+};
+
+
+fn to_snake_case(&str value): str {
+    let result = StringBuilder.new();
+    for (let i = 0; i < value.size(); i += 1) {
         let c = value[i];
-        if (char_is_upper(c) && i > 0) {
-            result += "_";
-            result += char_to_lower(c);
+        if (c.is_upper() && i > 0) {
+            result.push_char('_');
+            result.push_char(c.to_lower());
         } else {
-            result += char_to_lower(c);
+            result.push_char(c.to_lower());
         }
     }
-    return result;
-}
-
-fn me_span(): Span {
-    return span_new(position_new(0, 0, 0, OptionStr::None), position_new(0, 0, 0, OptionStr::None));
-}
-
-fn me_ident(str value): IdentifierNode {
-    return IdentifierNode { value: value, span: me_span() };
-}
-
-fn me_expr(Expression value): ExpressionNode {
-    return ExpressionNode { value: value, span: me_span() };
-}
-
-fn me_stmt(Statement value): StatementNode {
-    return StatementNode { value: value, span: me_span() };
-}
-
-fn me_type(Type value): TypeNode {
-    return TypeNode { value: value, span: me_span() };
-}
-
-fn me_block(StatementNode[] statements): BlockNode {
-    return BlockNode { value: Block { statements: statements }, span: me_span() };
-}
-
-fn me_str_lit(str s): Expression {
-    return Expression::Literal(Literal::String(s));
-}
-
-fn me_i64_lit(i64 n): Expression {
-    return Expression::Literal(Literal::I64(n));
-}
-
-fn me_var(str name): Expression {
-    return Expression::Variable(name);
-}
-
-fn me_addition(Expression left, Expression right): Expression {
-    return Expression::Addition(BinaryExpression { left: me_expr(left), right: me_expr(right) });
-}
-
-fn me_less(Expression left, Expression right): Expression {
-    return Expression::Less(BinaryExpression { left: me_expr(left), right: me_expr(right) });
-}
-
-fn me_field_access(str instance, str field): Expression {
-    return Expression::FieldAccess(FieldAccessExpression {
-        instance: me_expr(me_var(instance)),
-        field: me_ident(field)
-    });
-}
-
-fn me_index(str collection, str index): Expression {
-    return Expression::Index(IndexExpression {
-        collection: me_expr(me_var(collection)),
-        index: me_expr(me_var(index))
-    });
-}
-
-fn me_cast_to_str(Expression value): Expression {
-    return Expression::Casting(CastingExpression {
-        value: me_expr(value),
-        to_type: me_type(Type::Str)
-    });
-}
-
-fn me_call_ref(str fn_name, Expression arg): Expression {
-    let args: ArgumentNode[] = [];
-    vector_push(
-        &args,
-        ArgumentNode {
-            value: Argument { value: me_expr(arg), passed_by: PassedBy::Reference },
-            span: me_span()
-        }
-    );
-    return Expression::FunctionCall(FunctionCallExpression {
-        identifier: me_ident(fn_name),
-        arguments: args
-    });
-}
-
-fn me_call_value(str fn_name, Expression arg): Expression {
-    let args: ArgumentNode[] = [];
-    vector_push(
-        &args,
-        ArgumentNode {
-            value: Argument { value: me_expr(arg), passed_by: PassedBy::Value },
-            span: me_span()
-        }
-    );
-    return Expression::FunctionCall(FunctionCallExpression {
-        identifier: me_ident(fn_name),
-        arguments: args
-    });
-}
-
-fn me_return_expr(Expression e): Statement {
-    return Statement::Return(OptionExpressionNode::Some(me_expr(e)));
-}
-
-fn me_let(str name, Expression value): Statement {
-    return Statement::Declaration(DeclarationStatement {
-        identifier: me_ident(name),
-        kind: VariableDeclarationKind::LET(LetDeclarationKind {
-            var_type: OptionTypeNode::None,
-            value: me_expr(value)
-        })
-    });
-}
-
-fn me_assign(str name, Expression value): Statement {
-    return Statement::Assignment(AssignmentStatement {
-        identifier: me_ident(name),
-        accessors: [],
-        value: me_expr(value)
-    });
-}
-
-fn me_append_str(str result_var, Expression piece): Statement {
-    return me_assign(result_var, me_addition(me_var(result_var), piece));
-}
-
-fn me_combine_strings(Expression[] expressions): Expression {
-    if (vector_size(&expressions) == 0) {
-        return me_str_lit("");
-    }
-    let result = expressions[0];
-    for (let i = 1; i < vector_size(&expressions); i += 1) {
-        result = me_addition(result, expressions[i]);
-    }
-    return result;
-}
-
-fn me_param_ref(str type_name, str param_name): ParameterNode {
-    return ParameterNode {
-        value: Parameter {
-            passed_by: PassedBy::Reference,
-            parameter_type: me_type(Type::Unresolved(type_name)),
-            identifier: me_ident(param_name)
-        },
-        span: me_span()
-    };
-}
-
-fn me_find_declared_type(&Program program, str name): OptionDeclaredType {
-    for (let i = 0; i < vector_size(&program.declared_types); i += 1) {
-        let dt = program.declared_types[i].value;
-        let n = "";
-        match (dt) {
-            DeclaredType::Struct(s) {
-                n = s.identifier.value;
-            },
-            DeclaredType::Enum(e) {
-                n = e.identifier.value;
-            }
-        }
-        if (n == name) {
-            return OptionDeclaredType::Some(dt);
-        }
-    }
-    return OptionDeclaredType::None;
-}
-
-fn me_type_has_derive(&Program program, str type_name, str derive_name): bool {
-    let found = me_find_declared_type(&program, type_name);
-    match (found) {
-        OptionDeclaredType::None {
-            return false;
-        },
-        OptionDeclaredType::Some(dt) {
-            let type_derives: IdentifierNode[] = [];
-            match (dt) {
-                DeclaredType::Struct(s) {
-                    type_derives = s.struct_derives;
-                },
-                DeclaredType::Enum(e) {
-                    type_derives = e.enum_derives;
-                }
-            }
-            for (let i = 0; i < vector_size(&type_derives); i += 1) {
-                if (type_derives[i].value == derive_name) {
-                    return true;
-                }
-            }
-            return false;
-        }
-    }
-}
-
-fn me_function_exists(&Program program, str name): bool {
-    for (let i = 0; i < vector_size(&program.functions); i += 1) {
-        if (program.functions[i].value.identifier.value == name) {
-            return true;
-        }
-    }
-    return false;
+    return result.to_string();
 }

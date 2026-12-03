@@ -51,7 +51,7 @@ let original = UserRepository {
     ]
 };
 
-let cloned = user_repository_clone(&original);
+let cloned = original.clone();
 
 original.users[0].name = "Changed";
 original.users[0].scores[0] = 999;
@@ -62,5 +62,5 @@ if (original.users[2].status matches AccountStatus::Deleted(timestamp)) {
 
 original.users[2].role = Role::Admin;
 
-println(user_repository_debug(&original));
-println(user_repository_debug(&cloned));
+println(original.debug());
+println(cloned.debug());

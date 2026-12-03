@@ -1,0 +1,77 @@
+enum Slot {
+    Empty,
+    Full(str),
+    Count(i64),
+    Gone
+};
+
+struct Holder {
+    Slot slot,
+    Slot[] history
+};
+
+fn describe(&Slot slot): str {
+    match (slot) {
+        Slot::Empty {
+            return "empty";
+        },
+        Slot::Full(text) {
+            return "full:" + text;
+        },
+        Slot::Count(n) {
+            return "count:" + n as str;
+        },
+        Slot::Gone {
+            return "gone";
+        }
+    }
+}
+
+fn by_value(Slot slot): str {
+    return describe(&slot);
+}
+
+fn make(bool full): Slot {
+    if (full) {
+        return Slot::Full("x");
+    }
+    return Slot::Empty;
+}
+
+fn make_gone(): Slot {
+    let result = Slot::Gone;
+    return result;
+}
+
+let a = Slot::Empty;
+let b = Slot::Empty;
+println(describe(&a) + " " + describe(&b));
+
+# Copies and aliases of a payload-less variant behave like any other value.
+let c = a;
+println(describe(&c));
+println(by_value(a));
+println(by_value(Slot::Gone));
+println(describe(&make(false)) + " " + describe(&make(true)));
+println(describe(&make_gone()));
+
+# Stored in a struct and a vector, replaced and released many times.
+let holder = Holder { slot: Slot::Empty, history: [] };
+for (let i = 0; i < 500; i += 1) {
+    holder.history.push(Slot::Empty);
+    holder.history.push(Slot::Gone);
+    holder.slot = Slot::Count(i);
+    holder.slot = Slot::Empty;
+}
+println(holder.history.size() as str);
+println(describe(&holder.slot));
+println(describe(&holder.history[0]) + " " + describe(&holder.history[1]));
+
+# Going back and forth between payload and payload-less variants.
+let state = Slot::Empty;
+state = Slot::Full("data");
+println(describe(&state));
+state = Slot::Empty;
+println(describe(&state));
+state = Slot::Gone;
+println(describe(&state));

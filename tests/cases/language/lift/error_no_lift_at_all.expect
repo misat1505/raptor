@@ -1,0 +1,2 @@
+compile: fail
+compile-stderr-contains: "Every branch of a match or if expression must lift a value."

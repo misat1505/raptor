@@ -1,0 +1,30 @@
+struct Box {
+    str name,
+    str[] tags
+};
+
+let owner = Box { name: "original", tags: ["a"] };
+
+# a str is a value: lifting a field or a variable makes a private copy
+let name = if (owner.tags.size() > 0) { lift owner.name; } else { lift "none"; };
+name[0] = 'O';
+println(owner.name);
+println(name);
+
+let local = "local";
+let again = if (name.size() > 0) { lift local; } else { lift local; };
+again[0] = 'L';
+println(local);
+println(again);
+
+# literals are copied as well
+let literal = if (name.size() > 0) { lift "const"; } else { lift "const"; };
+literal[0] = 'C';
+let literal2 = if (name.size() > 0) { lift "const"; } else { lift "const"; };
+println(literal);
+println(literal2);
+
+# vectors are shared, exactly like in `let alias = owner.tags;`
+let tags = if (name.size() > 0) { lift owner.tags; } else { lift owner.tags; };
+tags.push("b");
+println(owner.tags.size() as str);

@@ -2,36 +2,6 @@ import "../../common/span.rp";
 import "../../common/position.rp";
 
 
-# ============================================================
-# This file mirrors `src/frontend/ast.rs` and `src/common/types.rs`
-# from the Rust bootstrap compiler.
-#
-# Rust leans on two generic building blocks that Raptor does not have:
-#
-#   - `Node<T> { value: T, span: Span }` - attaches a source span to any
-#     value.
-#   - `Option<T>` - "maybe a T".
-#
-# Since Raptor has no generics, both are recreated by hand, once per
-# concrete `T`: for every AST value type `X` there is a matching
-# `XNode { X value, Span span }` struct playing the role of `Node<X>`,
-# and, wherever Rust used `Option<Node<X>>`, an `OptionXNode` enum
-# playing the role of `Option<Node<X>>`.
-#
-# Rust's enum variants may carry more than one field
-# (`Addition(BNode<Expression>, BNode<Expression>)`). Raptor's enum
-# variants may only carry a single payload, so any such variant is
-# given a small carrier struct instead (e.g. `BinaryExpression`).
-#
-# There is no `Box<T>` here either: Raptor's structs/enums are already
-# heap-allocated, reference-counted values (see docs/memory-management.md),
-# so directly recursive types (an `Expression` containing an
-# `ExpressionNode` which itself contains an `Expression`, and so on) are
-# fine without any indirection wrapper.
-# ============================================================
-
-# ==================== Types (common/types.rs) ====================
-
 enum Type derives Debug, Clone {
     Bool,
     Str,
@@ -47,7 +17,184 @@ enum Type derives Debug, Clone {
     F64,
     Void,
     Vector(Type),
-    Unresolved(str)
+    Unresolved(str),
+    Unknown
+
+    fn to_string(self): str {
+        match (self) {
+            Type::Bool {
+                return "bool";
+            },
+            Type::Str {
+                return "str";
+            },
+            Type::Char {
+                return "char";
+            },
+            Type::I8 {
+                return "i8";
+            },
+            Type::I16 {
+                return "i16";
+            },
+            Type::I32 {
+                return "i32";
+            },
+            Type::I64 {
+                return "i64";
+            },
+            Type::U8 {
+                return "u8";
+            },
+            Type::U16 {
+                return "u16";
+            },
+            Type::U32 {
+                return "u32";
+            },
+            Type::U64 {
+                return "u64";
+            },
+            Type::F64 {
+                return "f64";
+            },
+            Type::Void {
+                return "void";
+            },
+            Type::Vector(inner) {
+                return inner.to_string() + "[]";
+            },
+            Type::Unresolved(name) {
+                return name;
+            },
+            Type::Unknown {
+                return "unknown";
+            }
+        }
+    }
+
+    fn eq(self, &Type b): bool {
+        if (b matches Type::Unknown) {
+            return true;
+        }
+
+        match (self) {
+            Type::Bool {
+                if (b matches Type::Bool) {
+                    return true;
+                }
+                return false;
+            },
+            Type::Str {
+                if (b matches Type::Str) {
+                    return true;
+                }
+                return false;
+            },
+            Type::Char {
+                if (b matches Type::Char) {
+                    return true;
+                }
+                return false;
+            },
+            Type::I8 {
+                if (b matches Type::I8) {
+                    return true;
+                }
+                return false;
+            },
+            Type::I16 {
+                if (b matches Type::I16) {
+                    return true;
+                }
+                return false;
+            },
+            Type::I32 {
+                if (b matches Type::I32) {
+                    return true;
+                }
+                return false;
+            },
+            Type::I64 {
+                if (b matches Type::I64) {
+                    return true;
+                }
+                return false;
+            },
+            Type::U8 {
+                if (b matches Type::U8) {
+                    return true;
+                }
+                return false;
+            },
+            Type::U16 {
+                if (b matches Type::U16) {
+                    return true;
+                }
+                return false;
+            },
+            Type::U32 {
+                if (b matches Type::U32) {
+                    return true;
+                }
+                return false;
+            },
+            Type::U64 {
+                if (b matches Type::U64) {
+                    return true;
+                }
+                return false;
+            },
+            Type::F64 {
+                if (b matches Type::F64) {
+                    return true;
+                }
+                return false;
+            },
+            Type::Void {
+                if (b matches Type::Void) {
+                    return true;
+                }
+                return false;
+            },
+            Type::Vector(ai) {
+                if (b matches Type::Vector(bi)) {
+                    return ai.eq(&bi);
+                } else {
+                    return false;
+                }
+            },
+            Type::Unresolved(an) {
+                if (b matches Type::Unresolved(bn)) {
+                    return an == bn;
+                } else {
+                    return false;
+                }
+            },
+            Type::Unknown {
+                return true;
+            }
+        }
+    }
+
+    fn compatible(self, &Type actual): bool {
+        if (self.eq(&actual)) {
+            return true;
+        }
+
+        if (self matches Type::Vector(ei)) {
+            if (actual matches Type::Vector(ai)) {
+                if (ai matches Type::Void) {
+                    return true;
+                }
+                return ei.eq(&ai);
+            } else {
+                return false;
+            }
+        } else {
+            return false;
+        }
+    }
 };
 
 struct TypeNode derives Debug, Clone {
@@ -102,15 +249,6 @@ enum PassedBy derives Debug, Clone {
 
 # ==================== Expressions ====================
 
-# Forward declared here in comments only (Raptor resolves all
-# declarations in a file before checking bodies, so the mutual
-# recursion between `Expression` and `ExpressionNode` below is fine):
-#
-#   Expression   - the *kind* of expression (no span)
-#   ExpressionNode - Expression + Span (== Node<Expression> in Rust,
-#                    used wherever Rust used `BNode<Expression>` too,
-#                    since there is no Box here)
-
 struct BinaryExpression derives Debug, Clone {
     ExpressionNode left,
     ExpressionNode right
@@ -129,6 +267,19 @@ struct IndexExpression derives Debug, Clone {
 struct FieldAccessExpression derives Debug, Clone {
     ExpressionNode instance,
     IdentifierNode field
+};
+
+enum MethodCallTarget derives Debug, Clone {
+    Instance(str),
+    Type(str),
+    Unresolved
+};
+
+struct MethodCallExpression derives Debug, Clone {
+    ExpressionNode instance,
+    MethodCallTarget target,
+    IdentifierNode field,
+    ArgumentNode[] arguments
 };
 
 struct ArgumentNode derives Debug, Clone {
@@ -193,10 +344,12 @@ enum Expression derives Debug, Clone {
     Vector(ExpressionNode[]),
     Index(IndexExpression),
     FieldAccess(FieldAccessExpression),
+    MethodCall(MethodCallExpression),
     Variable(str),
     FunctionCall(FunctionCallExpression),
     StructLiteral(StructLiteralNode),
-    EnumLiteral(EnumLiteralExpression)
+    EnumLiteral(EnumLiteralExpression),
+    Lifting(StatementNode)
 };
 
 struct ExpressionNode derives Debug, Clone {
@@ -209,28 +362,24 @@ enum OptionExpressionNode derives Debug, Clone {
     None
 };
 
-# ==================== Variable declarations ====================
-
-struct LetDeclarationKind derives Debug, Clone {
-    OptionTypeNode var_type,
-    ExpressionNode value
-};
-
-struct TypeDeclarationKind derives Debug, Clone {
-    TypeNode var_type,
-    OptionExpressionNode value
-};
-
-enum VariableDeclarationKind derives Debug, Clone {
-    LET(LetDeclarationKind),
-    TYPE(TypeDeclarationKind)
-};
-
 # ==================== Accessors (x[0].field) ====================
+
+struct MethodCallAccessorNode derives Debug, Clone {
+    MethodCallAccessor value,
+    Span span
+};
+
+struct MethodCallAccessor derives Debug, Clone {
+    ExpressionNode instance,
+    MethodCallTarget target,
+    IdentifierNode field,
+    ArgumentNode[] arguments
+};
 
 enum Accessor derives Debug, Clone {
     Index(ExpressionNode),
-    Field(IdentifierNode)
+    Field(IdentifierNode),
+    MethodCall(MethodCallAccessorNode)
 };
 
 struct AccessorNode derives Debug, Clone {
@@ -258,7 +407,8 @@ enum OptionBlockNode derives Debug, Clone {
 
 struct DeclarationStatement derives Debug, Clone {
     IdentifierNode identifier,
-    VariableDeclarationKind kind
+    OptionTypeNode var_type,
+    ExpressionNode value
 };
 
 struct AssignmentStatement derives Debug, Clone {
@@ -340,7 +490,9 @@ enum Statement derives Debug, Clone {
     Break,
     Continue,
     Import(IdentifierNode),
-    Match(MatchStatement)
+    Match(MatchStatement),
+    Expression(ExpressionNode),
+    Lift(ExpressionNode)
 };
 
 struct StatementNode derives Debug, Clone {
@@ -392,6 +544,19 @@ struct ExternFunctionDeclarationNode derives Debug, Clone {
 
 # ==================== Structs & Enums (user-declared types) ====================
 
+struct TypeMethod derives Debug, Clone {
+    IdentifierNode identifier,
+    OptionIdentifierNode self_identifier,
+    ParameterNode[] parameters,
+    TypeNode return_type,
+    BlockNode block
+};
+
+struct TypeMethodNode derives Debug, Clone {
+    TypeMethod value,
+    Span span
+};
+
 struct StructMember derives Debug, Clone {
     IdentifierNode identifier,
     TypeNode member_type
@@ -405,7 +570,9 @@ struct StructMemberNode derives Debug, Clone {
 struct StructDeclaration derives Debug, Clone {
     IdentifierNode identifier,
     StructMemberNode[] members,
-    IdentifierNode[] struct_derives
+    IdentifierNode[] struct_derives,
+    IdentifierNode[] implementations,
+    TypeMethodNode[] methods
 };
 
 struct StructDeclarationNode derives Debug, Clone {
@@ -426,7 +593,9 @@ struct EnumMemberNode derives Debug, Clone {
 struct EnumDeclaration derives Debug, Clone {
     IdentifierNode identifier,
     EnumMemberNode[] members,
-    IdentifierNode[] enum_derives
+    IdentifierNode[] enum_derives,
+    IdentifierNode[] implementations,
+    TypeMethodNode[] methods
 };
 
 struct EnumDeclarationNode derives Debug, Clone {
@@ -444,32 +613,50 @@ struct DeclaredTypeNode derives Debug, Clone {
     Span span
 };
 
+struct ExtendBlock derives Debug, Clone {
+    TypeNode type,
+    TypeMethodNode[] methods
+};
+
+struct InterfaceDeclarationNode derives Debug, Clone {
+    InterfaceDeclaration value,
+    Span span
+};
+
+struct InterfaceDeclaration derives Debug, Clone {
+    IdentifierNode identifier,
+    MethodSignatureNode[] methods_signatures
+};
+
+struct MethodSignature derives Debug, Clone {
+    IdentifierNode identifier,
+    OptionIdentifierNode self_identifier,
+    SignatureParameterNode[] parameters,
+    TypeNode return_type
+};
+
+struct MethodSignatureNode derives Debug, Clone {
+    MethodSignature value,
+    Span span
+};
+
+struct SignatureParameter derives Debug, Clone {
+    PassedBy passed_by,
+    TypeNode parameter_type
+};
+
+struct SignatureParameterNode derives Debug, Clone {
+    SignatureParameter value,
+    Span span
+};
+
 # ==================== Program ====================
 
-# The Rust `Program` keys functions/extern_functions/declared_types by
-# name in `HashMap`s, and also carries the registry of built-in std
-# functions plus a fully resolved `types` table. Raptor has no map type
-# available at the language level yet, and resolving declared types /
-# registering std functions is semantic-checker work anyway - both are
-# out of scope for a parser whose pipeline stops at AST creation. So
-# `Program` here keeps only what parsing itself produces, as flat
-# vectors instead of maps.
 struct Program derives Debug {
     StatementNode[] statements,
     FunctionDeclarationNode[] functions,
     ExternFunctionDeclarationNode[] extern_functions,
-    DeclaredTypeNode[] declared_types
+    DeclaredTypeNode[] declared_types,
+    ExtendBlock[] extend_blocks,
+    InterfaceDeclarationNode[] interfaces
 };
-
-# Vector(Box<Type>) in Rust.
-# Placeholder for an identifier found in type position (e.g. `Hobby[]
-# hobbies`) before it's known whether it names a struct or an enum.
-# Resolving it is a semantic-checker concern and out of scope for this
-# parser; it is kept around unresolved, exactly like the Rust parser
-# produces it.
-# Boolean operations
-# Relations
-# Arithmetic operations
-# Unary operations
-# Casting
-# Values

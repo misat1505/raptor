@@ -1,0 +1,59 @@
+import "../../stdlib/string.rp";
+import "../import-resolver/import-resolver.rp";
+
+
+struct FocusFilter {
+    str focus,
+    str[] seen,
+    bool[] seen_match,
+    str last,
+    bool last_match,
+    bool has_last
+
+    fn new(str focus): FocusFilter {
+        return FocusFilter {
+            focus: ImportResolver.normalize_path(&focus),
+            seen: [],
+            seen_match: [],
+            last: "",
+            last_match: false,
+            has_last: false
+        };
+    }
+
+    fn disabled(): FocusFilter {
+        return FocusFilter {
+            focus: "",
+            seen: [],
+            seen_match: [],
+            last: "",
+            last_match: false,
+            has_last: false
+        };
+    }
+
+    fn accepts(self, &str file): bool {
+        if (self.focus.size() == 0 || file.size() == 0) {
+            return true;
+        }
+        if (self.has_last && file == self.last) {
+            return self.last_match;
+        }
+        for (let i = 0; i < self.seen.size(); i += 1) {
+            if (self.seen[i] == file) {
+                self.last = file;
+                self.last_match = self.seen_match[i];
+                self.has_last = true;
+                return self.last_match;
+            }
+        }
+        let matches_focus =
+            file == self.focus || ImportResolver.normalize_path(&file) == self.focus;
+        self.seen.push(file);
+        self.seen_match.push(matches_focus);
+        self.last = file;
+        self.last_match = matches_focus;
+        self.has_last = true;
+        return matches_focus;
+    }
+};

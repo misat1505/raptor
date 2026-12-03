@@ -3,798 +3,737 @@
 # string.rp
 # ============================================================
 
-# ------------------------------------------------------------
-# Basic
-# ------------------------------------------------------------
-
-fn str_is_empty(str s): bool {
-    return str_len(s) == 0;
-}
-
-fn str_first(str s): char {
-    if (str_len(s) == 0) {
-        return '\0';
-    }
-    return s[0];
-}
-
-fn str_last(str s): char {
-    let len = str_len(s);
-    if (len == 0) {
-        return '\0';
-    }
-    return s[len - 1];
-}
-
-fn str_char_at(str s, i64 index): char {
-    if (index < 0) {
-        return '\0';
-    }
-    if (index >= str_len(s)) {
-        return '\0';
-    }
-    return s[index];
-}
-
-# ------------------------------------------------------------
-# Substrings / searching
-# ------------------------------------------------------------
-
-fn str_substring(str s, i64 start, i64 end): str {
-    let result = "";
-
-    if (start < 0) {
-        start = 0;
-    }
-    if (end > str_len(s)) {
-        end = str_len(s);
-    }
-    if (start >= end) {
-        return result;
+extend str {
+    fn is_empty(self): bool {
+        return self.size() == 0;
     }
 
-    for (let i = start; i < end; i += 1) {
-        result += s[i];
-    }
-
-    return result;
-}
-
-fn str_index_of_char(str s, char target): i64 {
-    for (let i = 0; i < str_len(s); i += 1) {
-        if (s[i] == target) {
-            return i;
+    fn first(self): char {
+        if (self.size() == 0) {
+            return '\0';
         }
+        return self[0];
     }
 
-    return -1;
-}
-
-fn str_last_index_of_char(str s, char target): i64 {
-    for (let i = str_len(s) - 1; i >= 0; i -= 1) {
-        if (s[i] == target) {
-            return i;
+    fn last(self): char {
+        let len = self.size();
+        if (len == 0) {
+            return '\0';
         }
+        return self[len - 1];
     }
 
-    return -1;
-}
-
-fn str_index_of_str(str s, str target): i64 {
-    let s_len = str_len(s);
-    let t_len = str_len(target);
-
-    if (t_len == 0) {
-        return 0;
+    fn char_at(self, i64 index): char {
+        if (index < 0) {
+            return '\0';
+        }
+        if (index >= self.size()) {
+            return '\0';
+        }
+        return self[index];
     }
-    if (t_len > s_len) {
+
+    fn substring(self, i64 start, i64 end): str {
+        let result = StringBuilder.new();
+
+        if (start < 0) {
+            start = 0;
+        }
+        if (end > self.size()) {
+            end = self.size();
+        }
+        if (start >= end) {
+            return result.to_string();
+        }
+
+        for (let i = start; i < end; i += 1) {
+            result.push_char(self[i]);
+        }
+
+        return result.to_string();
+    }
+
+    fn index_of_char(self, char target): i64 {
+        for (let i = 0; i < self.size(); i += 1) {
+            if (self[i] == target) {
+                return i;
+            }
+        }
         return -1;
     }
 
-    for (let i = 0; i <= s_len - t_len; i += 1) {
-        let matched = true;
-
-        for (let j = 0; j < t_len; j += 1) {
-            if (s[i + j] != target[j]) {
-                matched = false;
-                break;
+    fn last_index_of_char(self, char target): i64 {
+        for (let i = self.size() - 1; i >= 0; i -= 1) {
+            if (self[i] == target) {
+                return i;
             }
         }
-
-        if (matched) {
-            return i;
-        }
-    }
-
-    return -1;
-}
-
-fn str_last_index_of_str(str s, str target): i64 {
-    let s_len = str_len(s);
-    let t_len = str_len(target);
-
-    if (t_len == 0) {
-        return s_len;
-    }
-    if (t_len > s_len) {
         return -1;
     }
 
-    let start = s_len - t_len;
+    fn index_of(self, str target): i64 {
+        let s_len = self.size();
+        let t_len = target.size();
 
-    for (let i = start; i >= 0; i -= 1) {
-        let matched = true;
+        if (t_len == 0) {
+            return 0;
+        }
+        if (t_len > s_len) {
+            return -1;
+        }
 
-        for (let j = 0; j < t_len; j += 1) {
-            if (s[i + j] != target[j]) {
-                matched = false;
-                break;
+        for (let i = 0; i <= s_len - t_len; i += 1) {
+            let matched = true;
+
+            for (let j = 0; j < t_len; j += 1) {
+                if (self[i + j] != target[j]) {
+                    matched = false;
+                    break;
+                }
+            }
+
+            if (matched) {
+                return i;
             }
         }
 
-        if (matched) {
-            return i;
+        return -1;
+    }
+
+    fn last_index_of(self, str target): i64 {
+        let s_len = self.size();
+        let t_len = target.size();
+
+        if (t_len == 0) {
+            return s_len;
         }
-    }
-
-    return -1;
-}
-
-fn str_contains(str s, str target): bool {
-    return str_index_of_str(s, target) >= 0;
-}
-
-fn str_contains_char(str s, char target): bool {
-    return str_index_of_char(s, target) >= 0;
-}
-
-fn str_starts_with(str s, str prefix): bool {
-    return str_index_of_str(s, prefix) == 0;
-}
-
-fn str_ends_with(str s, str suffix): bool {
-    let s_len = str_len(s);
-    let suffix_len = str_len(suffix);
-
-    if (suffix_len > s_len) {
-        return false;
-    }
-
-    return str_last_index_of_str(s, suffix) == s_len - suffix_len;
-}
-
-# ------------------------------------------------------------
-# Equality
-# ------------------------------------------------------------
-
-fn str_equals(str a, str b): bool {
-    if (str_len(a) != str_len(b)) {
-        return false;
-    }
-
-    for (let i = 0; i < str_len(a); i += 1) {
-        if (a[i] != b[i]) {
-            return false;
-        }
-    }
-
-    return true;
-}
-
-fn str_equals_ignore_case(str a, str b): bool {
-    if (str_len(a) != str_len(b)) {
-        return false;
-    }
-
-    for (let i = 0; i < str_len(a); i += 1) {
-        if (char_to_lower(a[i]) != char_to_lower(b[i])) {
-            return false;
-        }
-    }
-
-    return true;
-}
-
-# ------------------------------------------------------------
-# Character classification
-# ------------------------------------------------------------
-
-fn char_is_digit(char c): bool {
-    return c as u8 >= '0' as u8 && c as u8 <= '9' as u8;
-}
-
-fn char_is_lower(char c): bool {
-    return c as u8 >= 'a' as u8 && c as u8 <= 'z' as u8;
-}
-
-fn char_is_upper(char c): bool {
-    return c as u8 >= 'A' as u8 && c as u8 <= 'Z' as u8;
-}
-
-fn char_is_letter(char c): bool {
-    return char_is_lower(c) || char_is_upper(c);
-}
-
-fn char_is_alphanumeric(char c): bool {
-    return char_is_letter(c) || char_is_digit(c);
-}
-
-fn char_is_whitespace(char c): bool {
-    return c == ' ' || c == '\t' || c == '\n' || c == '\r';
-}
-
-fn char_is_hex_digit(char c): bool {
-    return
-        char_is_digit(c)
-            || c as u8 >= 'a' as u8 && c as u8 <= 'f' as u8
-            || c as u8 >= 'A' as u8 && c as u8 <= 'F' as u8;
-}
-
-# ------------------------------------------------------------
-# Character conversion
-# ------------------------------------------------------------
-
-fn char_to_lower(char c): char {
-    if (c as u8 >= 'A' as u8 && c as u8 <= 'Z' as u8) {
-        return (c as u8 + ('a' as u8 - 'A' as u8)) as char;
-    }
-
-    return c;
-}
-
-fn char_to_upper(char c): char {
-    if (c as u8 >= 'a' as u8 && c as u8 <= 'z' as u8) {
-        return (c as u8 - ('a' as u8 - 'A' as u8)) as char;
-    }
-
-    return c;
-}
-
-fn digit_to_char(i64 digit): char {
-    if (digit == 0) {
-        return '0';
-    }
-    if (digit == 1) {
-        return '1';
-    }
-    if (digit == 2) {
-        return '2';
-    }
-    if (digit == 3) {
-        return '3';
-    }
-    if (digit == 4) {
-        return '4';
-    }
-    if (digit == 5) {
-        return '5';
-    }
-    if (digit == 6) {
-        return '6';
-    }
-    if (digit == 7) {
-        return '7';
-    }
-    if (digit == 8) {
-        return '8';
-    }
-    if (digit == 9) {
-        return '9';
-    }
-
-    return '\0';
-}
-
-fn char_to_digit(char c): i64 {
-    if (c == '0') {
-        return 0;
-    }
-    if (c == '1') {
-        return 1;
-    }
-    if (c == '2') {
-        return 2;
-    }
-    if (c == '3') {
-        return 3;
-    }
-    if (c == '4') {
-        return 4;
-    }
-    if (c == '5') {
-        return 5;
-    }
-    if (c == '6') {
-        return 6;
-    }
-    if (c == '7') {
-        return 7;
-    }
-    if (c == '8') {
-        return 8;
-    }
-    if (c == '9') {
-        return 9;
-    }
-
-    return -1;
-}
-
-# ------------------------------------------------------------
-# Trim
-# ------------------------------------------------------------
-
-fn str_trim_left(str s): str {
-    let start = 0;
-
-    while (start < str_len(s) && char_is_whitespace(s[start])) {
-        start += 1;
-    }
-
-    return str_substring(s, start, str_len(s));
-}
-
-fn str_trim_right(str s): str {
-    let end = str_len(s);
-
-    while (end > 0 && char_is_whitespace(s[end - 1])) {
-        end -= 1;
-    }
-
-    return str_substring(s, 0, end);
-}
-
-fn str_trim(str s): str {
-    let start = 0;
-    let end = str_len(s);
-
-    while (start < end && char_is_whitespace(s[start])) {
-        start += 1;
-    }
-
-    while (end > start && char_is_whitespace(s[end - 1])) {
-        end -= 1;
-    }
-
-    return str_substring(s, start, end);
-}
-
-# ------------------------------------------------------------
-# Case conversion
-# ------------------------------------------------------------
-
-fn str_to_lower(str s): str {
-    let result = "";
-
-    for (let i = 0; i < str_len(s); i += 1) {
-        result += char_to_lower(s[i]);
-    }
-
-    return result;
-}
-
-fn str_to_upper(str s): str {
-    let result = "";
-
-    for (let i = 0; i < str_len(s); i += 1) {
-        result += char_to_upper(s[i]);
-    }
-
-    return result;
-}
-
-fn str_capitalize(str s): str {
-    if (str_len(s) == 0) {
-        return "";
-    }
-
-    let result = "";
-    result += char_to_upper(s[0]);
-
-    for (let i = 1; i < str_len(s); i += 1) {
-        result += s[i];
-    }
-
-    return result;
-}
-
-fn str_uncapitalize(str s): str {
-    if (str_len(s) == 0) {
-        return "";
-    }
-
-    let result = "";
-    result += char_to_lower(s[0]);
-
-    for (let i = 1; i < str_len(s); i += 1) {
-        result += s[i];
-    }
-
-    return result;
-}
-
-# ------------------------------------------------------------
-# Replace
-# ------------------------------------------------------------
-
-fn str_replace_first(str s, str old, str replacement): str {
-    let index = str_index_of_str(s, old);
-
-    if (index < 0) {
-        return s;
-    }
-
-    let left = str_substring(s, 0, index);
-    let right = str_substring(s, index + str_len(old), str_len(s));
-
-    return left + replacement + right;
-}
-
-fn str_replace_all(str s, str old, str replacement): str {
-    if (str_len(old) == 0) {
-        return s;
-    }
-
-    let result = "";
-    let position = 0;
-
-    while (position < str_len(s)) {
-        let remaining = str_substring(s, position, str_len(s));
-
-        let index = str_index_of_str(remaining, old);
-
-        if (index < 0) {
-            result += remaining;
-            return result;
+        if (t_len > s_len) {
+            return -1;
         }
 
-        result += str_substring(remaining, 0, index);
-        result += replacement;
+        let start = s_len - t_len;
 
-        position += index + str_len(old);
-    }
+        for (let i = start; i >= 0; i -= 1) {
+            let matched = true;
 
-    return result;
-}
+            for (let j = 0; j < t_len; j += 1) {
+                if (self[i + j] != target[j]) {
+                    matched = false;
+                    break;
+                }
+            }
 
-# ------------------------------------------------------------
-# Split / Join
-# ------------------------------------------------------------
-
-fn str_split(str s, str sep): str[] {
-    let result: str[] = [];
-    let sep_len = str_len(sep);
-    let s_len = str_len(s);
-
-    if (sep_len == 0) {
-        vector_push(&result, s);
-        return result;
-    }
-
-    let start = 0;
-    let i = 0;
-
-    while (i + sep_len <= s_len) {
-        let matched = true;
-        for (let j = 0; j < sep_len; j += 1) {
-            if (s[i + j] != sep[j]) {
-                matched = false;
-                break;
+            if (matched) {
+                return i;
             }
         }
 
-        if (matched) {
-            vector_push(&result, str_substring(s, start, i));
-            i += sep_len;
-            start = i;
-        } else {
-            i += 1;
-        }
+        return -1;
     }
 
-    vector_push(&result, str_substring(s, start, s_len));
-    return result;
-}
-
-fn str_join(str[] parts, str separator): str {
-    let result = "";
-
-    for (let i = 0; i < vector_size(&parts); i += 1) {
-        if (i != 0) {
-            result += separator;
-        }
-
-        result += parts[i];
+    fn contains(self, str target): bool {
+        return self.index_of(target) >= 0;
     }
 
-    return result;
-}
-
-# ------------------------------------------------------------
-# Reverse
-# ------------------------------------------------------------
-
-fn str_reverse(str s): str {
-    let result = "";
-
-    for (let i = str_len(s) - 1; i >= 0; i -= 1) {
-        result += s[i];
+    fn contains_char(self, char target): bool {
+        return self.index_of_char(target) >= 0;
     }
 
-    return result;
-}
-
-# ------------------------------------------------------------
-# Repeat / Padding
-# ------------------------------------------------------------
-
-fn str_repeat(str s, i64 count): str {
-    let result = "";
-
-    if (count <= 0) {
-        return result;
+    fn starts_with(self, str prefix): bool {
+        return self.index_of(prefix) == 0;
     }
 
-    for (let i = 0; i < count; i += 1) {
-        result += s;
-    }
+    fn ends_with(self, str suffix): bool {
+        let s_len = self.size();
+        let suffix_len = suffix.size();
 
-    return result;
-}
-
-fn str_pad_left(str s, i64 length, char padding): str {
-    let result = s;
-
-    while (str_len(result) < length) {
-        result = padding + result;
-    }
-
-    return result;
-}
-
-fn str_pad_right(str s, i64 length, char padding): str {
-    let result = s;
-
-    while (str_len(result) < length) {
-        result += padding;
-    }
-
-    return result;
-}
-
-# ------------------------------------------------------------
-# Numeric parsing
-# ------------------------------------------------------------
-
-fn str_is_i64(str s): bool {
-    if (str_len(s) == 0) {
-        return false;
-    }
-
-    let start = 0;
-
-    if (s[0] == '-' || s[0] == '+') {
-        if (str_len(s) == 1) {
+        if (suffix_len > s_len) {
             return false;
         }
-        start = 1;
+
+        return self.last_index_of(suffix) == s_len - suffix_len;
     }
 
-    for (let i = start; i < str_len(s); i += 1) {
-        if (!char_is_digit(s[i])) {
+    fn equals(self, str other): bool {
+        if (self.size() != other.size()) {
             return false;
         }
-    }
 
-    return true;
-}
-
-fn str_to_i64(str s): i64 {
-    if (str_len(s) == 0) {
-        return 0;
-    }
-
-    let sign = 1;
-    let start = 0;
-
-    if (s[0] == '-') {
-        sign = -1;
-        start = 1;
-    }
-
-    if (s[0] == '+') {
-        start = 1;
-    }
-
-    let result = 0;
-
-    for (let i = start; i < str_len(s); i += 1) {
-        let digit = char_to_digit(s[i]);
-
-        if (digit < 0) {
-            return 0;
+        for (let i = 0; i < self.size(); i += 1) {
+            if (self[i] != other[i]) {
+                return false;
+            }
         }
 
-        result = result * 10 + digit;
-    }
-
-    return result * sign;
-}
-
-fn i64_to_str(i64 value): str {
-    if (value == 0) {
-        return "0";
-    }
-
-    let negative = value < 0;
-
-    if (negative) {
-        value = -value;
-    }
-
-    let result = "";
-
-    while (value > 0) {
-        let digit = value % 10;
-        result = digit_to_char(digit) + result;
-        value = value / 10;
-    }
-
-    if (negative) {
-        result = "-" + result;
-    }
-
-    return result;
-}
-
-# ------------------------------------------------------------
-# Hexadecimal
-# ------------------------------------------------------------
-
-fn hex_digit_to_i64(char c): i64 {
-    if (c as u8 >= '0' as u8 && c as u8 <= '9' as u8) {
-        return (c as u8 - '0' as u8) as i64;
-    }
-
-    if (c as u8 >= 'a' as u8 && c as u8 <= 'f' as u8) {
-        return (c as u8 - 'a' as u8 + 10 as u8) as i64;
-    }
-
-    if (c as u8 >= 'A' as u8 && c as u8 <= 'F' as u8) {
-        return (c as u8 - 'A' as u8 + 10 as u8) as i64;
-    }
-
-    return -1;
-}
-
-fn str_is_hex(str s): bool {
-    if (str_len(s) == 0) {
-        return false;
-    }
-
-    let start = 0;
-
-    if (str_len(s) >= 2) {
-        if (s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) {
-            start = 2;
-        }
-    }
-
-    if (start == str_len(s)) {
-        return false;
-    }
-
-    for (let i = start; i < str_len(s); i += 1) {
-        if (!char_is_hex_digit(s[i])) {
-            return false;
-        }
-    }
-
-    return true;
-}
-
-fn str_to_hex_i64(str s): i64 {
-    let start = 0;
-
-    if (str_len(s) >= 2) {
-        if (s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) {
-            start = 2;
-        }
-    }
-
-    let result = 0;
-
-    for (let i = start; i < str_len(s); i += 1) {
-        let digit = hex_digit_to_i64(s[i]);
-
-        if (digit < 0) {
-            return 0;
-        }
-
-        result = result * 16 + digit;
-    }
-
-    return result;
-}
-
-# ------------------------------------------------------------
-# Misc
-# ------------------------------------------------------------
-
-fn str_count_char(str s, char target): i64 {
-    let count = 0;
-
-    for (let i = 0; i < str_len(s); i += 1) {
-        if (s[i] == target) {
-            count += 1;
-        }
-    }
-
-    return count;
-}
-
-fn str_count_str(str s, str target): i64 {
-    if (str_len(target) == 0) {
-        return 0;
-    }
-
-    let count = 0;
-    let position = 0;
-
-    while (position < str_len(s)) {
-        let remaining = str_substring(s, position, str_len(s));
-
-        let index = str_index_of_str(remaining, target);
-
-        if (index < 0) {
-            break;
-        }
-
-        count += 1;
-        position += index + str_len(target);
-    }
-
-    return count;
-}
-
-fn str_is_blank(str s): bool {
-    if (str_len(s) == 0) {
         return true;
     }
 
-    for (let i = 0; i < str_len(s); i += 1) {
-        if (!char_is_whitespace(s[i])) {
+    fn equals_ignore_case(self, str other): bool {
+        if (self.size() != other.size()) {
             return false;
         }
-    }
 
-    return true;
-}
-
-fn str_remove_whitespace(str s): str {
-    let result = "";
-
-    for (let i = 0; i < str_len(s); i += 1) {
-        if (!char_is_whitespace(s[i])) {
-            result += s[i];
+        for (let i = 0; i < self.size(); i += 1) {
+            if (self[i].to_lower() != other[i].to_lower()) {
+                return false;
+            }
         }
+
+        return true;
     }
 
-    return result;
-}
+    fn trim_left(self): str {
+        let start = 0;
 
-fn str_remove_prefix(str s, str prefix): str {
-    if (str_starts_with(s, prefix)) {
-        return str_substring(s, str_len(prefix), str_len(s));
+        while (start < self.size() && self[start].is_whitespace()) {
+            start += 1;
+        }
+
+        return self.substring(start, self.size());
     }
 
-    return s;
-}
+    fn trim_right(self): str {
+        let end = self.size();
 
-fn str_remove_suffix(str s, str suffix): str {
-    if (str_ends_with(s, suffix)) {
-        return str_substring(s, 0, str_len(s) - str_len(suffix));
+        while (end > 0 && self[end - 1].is_whitespace()) {
+            end -= 1;
+        }
+
+        return self.substring(0, end);
     }
 
-    return s;
-}
+    fn trim(self): str {
+        let start = 0;
+        let end = self.size();
+
+        while (start < end && self[start].is_whitespace()) {
+            start += 1;
+        }
+
+        while (end > start && self[end - 1].is_whitespace()) {
+            end -= 1;
+        }
+
+        return self.substring(start, end);
+    }
+
+    fn to_lower(self): str {
+        let result = "";
+
+        for (let i = 0; i < self.size(); i += 1) {
+            result += self[i].to_lower();
+        }
+
+        return result;
+    }
+
+    fn to_upper(self): str {
+        let result = "";
+
+        for (let i = 0; i < self.size(); i += 1) {
+            result += self[i].to_upper();
+        }
+
+        return result;
+    }
+
+    fn capitalize(self): str {
+        if (self.size() == 0) {
+            return "";
+        }
+
+        let result = "";
+        result += self[0].to_upper();
+
+        for (let i = 1; i < self.size(); i += 1) {
+            result += self[i];
+        }
+
+        return result;
+    }
+
+    fn uncapitalize(self): str {
+        if (self.size() == 0) {
+            return "";
+        }
+
+        let result = "";
+        result += self[0].to_lower();
+
+        for (let i = 1; i < self.size(); i += 1) {
+            result += self[i];
+        }
+
+        return result;
+    }
+
+    fn replace_first(self, str old, str replacement): str {
+        let index = self.index_of(old);
+
+        if (index < 0) {
+            return self;
+        }
+
+        let left = self.substring(0, index);
+        let right = self.substring(index + old.size(), self.size());
+
+        return left + replacement + right;
+    }
+
+    fn replace_all(self, str old, str replacement): str {
+        let old_len = old.size();
+        if (old_len == 0) {
+            return self;
+        }
+
+        let chars = str_to_char_vector(&self);
+        let old_chars = str_to_char_vector(&old);
+        let rep_chars = str_to_char_vector(&replacement);
+        let n = chars.size();
+        let first = old_chars[0];
+        let out: char[] = [];
+        let i = 0;
+
+        while (i < n) {
+            let matched = false;
+
+            if (chars[i] == first && i + old_len <= n) {
+                matched = true;
+                for (let j = 1; j < old_len; j += 1) {
+                    if (chars[i + j] != old_chars[j]) {
+                        matched = false;
+                        break;
+                    }
+                }
+            }
+
+            if (matched) {
+                vector_extend(&out, &rep_chars);
+                i += old_len;
+            } else {
+                out.push(chars[i]);
+                i += 1;
+            }
+        }
+
+        return char_vector_to_str(&out);
+    }
+
+    fn split(self, str sep): str[] {
+        let result: str[] = [];
+        let sep_len = sep.size();
+        let s_len = self.size();
+
+        if (sep_len == 0) {
+            result.push(self);
+            return result;
+        }
+
+        let start = 0;
+        let i = 0;
+
+        while (i + sep_len <= s_len) {
+            let matched = true;
+            for (let j = 0; j < sep_len; j += 1) {
+                if (self[i + j] != sep[j]) {
+                    matched = false;
+                    break;
+                }
+            }
+
+            if (matched) {
+                result.push(self.substring(start, i));
+                i += sep_len;
+                start = i;
+            } else {
+                i += 1;
+            }
+        }
+
+        result.push(self.substring(start, s_len));
+        return result;
+    }
+
+    fn reverse(self): str {
+        let result = "";
+
+        for (let i = self.size() - 1; i >= 0; i -= 1) {
+            result += self[i];
+        }
+
+        return result;
+    }
+
+    fn repeat(self, i64 count): str {
+        let result = "";
+
+        if (count <= 0) {
+            return result;
+        }
+
+        for (let i = 0; i < count; i += 1) {
+            result += self;
+        }
+
+        return result;
+    }
+
+    fn pad_left(self, i64 length, char padding): str {
+        let result = self;
+
+        while (result.size() < length) {
+            result = padding + result;
+        }
+
+        return result;
+    }
+
+    fn pad_right(self, i64 length, char padding): str {
+        let result = self;
+
+        while (result.size() < length) {
+            result += padding;
+        }
+
+        return result;
+    }
+
+    fn is_i64(self): bool {
+        if (self.size() == 0) {
+            return false;
+        }
+
+        let start = 0;
+
+        if (self[0] == '-' || self[0] == '+') {
+            if (self.size() == 1) {
+                return false;
+            }
+            start = 1;
+        }
+
+        for (let i = start; i < self.size(); i += 1) {
+            if (!self[i].is_digit()) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    fn to_i64(self): i64 {
+        if (self.size() == 0) {
+            return 0;
+        }
+
+        let sign = 1;
+        let start = 0;
+
+        if (self[0] == '-') {
+            sign = -1;
+            start = 1;
+        }
+
+        if (self[0] == '+') {
+            start = 1;
+        }
+
+        let result = 0;
+
+        for (let i = start; i < self.size(); i += 1) {
+            let digit = self[i].to_digit();
+
+            if (digit < 0) {
+                return 0;
+            }
+
+            result = result * 10 + digit;
+        }
+
+        return result * sign;
+    }
+
+    fn is_hex(self): bool {
+        if (self.size() == 0) {
+            return false;
+        }
+
+        let start = 0;
+
+        if (self.size() >= 2) {
+            if (self[0] == '0' && (self[1] == 'x' || self[1] == 'X')) {
+                start = 2;
+            }
+        }
+
+        if (start == self.size()) {
+            return false;
+        }
+
+        for (let i = start; i < self.size(); i += 1) {
+            if (!self[i].is_hex_digit()) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    fn to_hex_i64(self): i64 {
+        let start = 0;
+
+        if (self.size() >= 2) {
+            if (self[0] == '0' && (self[1] == 'x' || self[1] == 'X')) {
+                start = 2;
+            }
+        }
+
+        let result = 0;
+
+        for (let i = start; i < self.size(); i += 1) {
+            let digit = self[i].to_hex_digit();
+
+            if (digit < 0) {
+                return 0;
+            }
+
+            result = result * 16 + digit;
+        }
+
+        return result;
+    }
+
+    fn count_char(self, char target): i64 {
+        let count = 0;
+
+        for (let i = 0; i < self.size(); i += 1) {
+            if (self[i] == target) {
+                count += 1;
+            }
+        }
+
+        return count;
+    }
+
+    fn count(self, str target): i64 {
+        if (target.size() == 0) {
+            return 0;
+        }
+
+        let count = 0;
+        let position = 0;
+
+        while (position < self.size()) {
+            let remaining = self.substring(position, self.size());
+            let index = remaining.index_of(target);
+
+            if (index < 0) {
+                break;
+            }
+
+            count += 1;
+            position += index + target.size();
+        }
+
+        return count;
+    }
+
+    fn is_blank(self): bool {
+        if (self.size() == 0) {
+            return true;
+        }
+
+        for (let i = 0; i < self.size(); i += 1) {
+            if (!self[i].is_whitespace()) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    fn remove_whitespace(self): str {
+        let result = "";
+
+        for (let i = 0; i < self.size(); i += 1) {
+            if (!self[i].is_whitespace()) {
+                result += self[i];
+            }
+        }
+
+        return result;
+    }
+
+    fn remove_prefix(self, str prefix): str {
+        if (self.starts_with(prefix)) {
+            return self.substring(prefix.size(), self.size());
+        }
+
+        return self;
+    }
+
+    fn remove_suffix(self, str suffix): str {
+        if (self.ends_with(suffix)) {
+            return self.substring(0, self.size() - suffix.size());
+        }
+
+        return self;
+    }
+};
+
+extend char {
+    fn is_digit(self): bool {
+        return self as u8 >= '0' as u8 && self as u8 <= '9' as u8;
+    }
+
+    fn is_lower(self): bool {
+        return self as u8 >= 'a' as u8 && self as u8 <= 'z' as u8;
+    }
+
+    fn is_upper(self): bool {
+        return self as u8 >= 'A' as u8 && self as u8 <= 'Z' as u8;
+    }
+
+    fn is_letter(self): bool {
+        return self.is_lower() || self.is_upper();
+    }
+
+    fn is_alphanumeric(self): bool {
+        return self.is_letter() || self.is_digit();
+    }
+
+    fn is_whitespace(self): bool {
+        return self == ' ' || self == '\t' || self == '\n' || self == '\r';
+    }
+
+    fn is_hex_digit(self): bool {
+        return
+            self.is_digit()
+                || self as u8 >= 'a' as u8 && self as u8 <= 'f' as u8
+                || self as u8 >= 'A' as u8 && self as u8 <= 'F' as u8;
+    }
+
+    fn to_lower(self): char {
+        if (self as u8 >= 'A' as u8 && self as u8 <= 'Z' as u8) {
+            return (self as u8 + ('a' as u8 - 'A' as u8)) as char;
+        }
+        return self;
+    }
+
+    fn to_upper(self): char {
+        if (self as u8 >= 'a' as u8 && self as u8 <= 'z' as u8) {
+            return (self as u8 - ('a' as u8 - 'A' as u8)) as char;
+        }
+        return self;
+    }
+
+    fn to_digit(self): i64 {
+        if (self == '0') {
+            return 0;
+        }
+        if (self == '1') {
+            return 1;
+        }
+        if (self == '2') {
+            return 2;
+        }
+        if (self == '3') {
+            return 3;
+        }
+        if (self == '4') {
+            return 4;
+        }
+        if (self == '5') {
+            return 5;
+        }
+        if (self == '6') {
+            return 6;
+        }
+        if (self == '7') {
+            return 7;
+        }
+        if (self == '8') {
+            return 8;
+        }
+        if (self == '9') {
+            return 9;
+        }
+        return -1;
+    }
+
+    fn to_hex_digit(self): i64 {
+        if (self as u8 >= '0' as u8 && self as u8 <= '9' as u8) {
+            return (self as u8 - '0' as u8) as i64;
+        }
+        if (self as u8 >= 'a' as u8 && self as u8 <= 'f' as u8) {
+            return (self as u8 - 'a' as u8 + 10 as u8) as i64;
+        }
+        if (self as u8 >= 'A' as u8 && self as u8 <= 'F' as u8) {
+            return (self as u8 - 'A' as u8 + 10 as u8) as i64;
+        }
+        return -1;
+    }
+};
+
+extend i64 {
+    fn to_str(self): str {
+        if (self == 0) {
+            return "0";
+        }
+
+        let value = self;
+        let negative = value < 0;
+
+        if (negative) {
+            value = -value;
+        }
+
+        let result = "";
+
+        while (value > 0) {
+            let digit = value % 10;
+            result = digit.to_digit_char() + result;
+            value = value / 10;
+        }
+
+        if (negative) {
+            result = "-" + result;
+        }
+
+        return result;
+    }
+
+    fn to_digit_char(self): char {
+        if (self == 0) {
+            return '0';
+        }
+        if (self == 1) {
+            return '1';
+        }
+        if (self == 2) {
+            return '2';
+        }
+        if (self == 3) {
+            return '3';
+        }
+        if (self == 4) {
+            return '4';
+        }
+        if (self == 5) {
+            return '5';
+        }
+        if (self == 6) {
+            return '6';
+        }
+        if (self == 7) {
+            return '7';
+        }
+        if (self == 8) {
+            return '8';
+        }
+        if (self == 9) {
+            return '9';
+        }
+        return '\0';
+    }
+};

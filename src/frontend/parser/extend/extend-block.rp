@@ -1,0 +1,102 @@
+import "../../../semantic-checker/semantic-helpers.rp";
+
+
+enum OptionExtendBlock {
+    Some(ExtendBlock),
+    None
+};
+
+enum ResultOptionExtendBlock {
+    Ok(OptionExtendBlock),
+    Err(ParserError)
+};
+
+
+extend Parser {
+    fn parse_extend_block(self): ResultOptionExtendBlock {
+        let extend_consumed = self.consume_if_matches(&TokenCategory::Extend);
+
+        let has_extend = false;
+        match (extend_consumed) {
+            ResultOptionToken::Err(err) {
+                return ResultOptionExtendBlock::Err(ParserError.from_lexer(&err));
+            },
+            ResultOptionToken::Ok(option_extend) {
+                if (option_extend matches OptionToken::Some) {
+                    has_extend = true;
+                }
+            }
+        }
+
+        if (!has_extend) {
+            return ResultOptionExtendBlock::Ok(OptionExtendBlock::None);
+        }
+
+        let type_node = match (self.parse_type()) {
+            ResultOptionTypeNode::Err(err) {
+                return ResultOptionExtendBlock::Err(err);
+            },
+            ResultOptionTypeNode::Ok(option_type) {
+                if (option_type matches OptionTypeNode::Some(i)) {
+                    lift i;
+                } else {
+                    return ResultOptionExtendBlock::Err(self.emit_error(
+                        &"Couldn't create type while parsing extend block declaration."
+                    ));
+                }
+            }
+        };
+
+        let brace_open = self.consume_must_be(&TokenCategory::BraceOpen);
+        if (brace_open matches ResultToken::Err(err)) {
+            return ResultOptionExtendBlock::Err(err);
+        }
+
+        let methods: TypeMethodNode[] = [];
+        while (true) {
+            match (self.parse_type_method()) {
+                ResultOptionTypeMethodNode::Err(err) {
+                    return ResultOptionExtendBlock::Err(err);
+                },
+                ResultOptionTypeMethodNode::Ok(option_type_method) {
+                    match (option_type_method) {
+                        OptionTypeMethodNode::Some(type_method_node) {
+                            for (let i = 0; i < methods.size(); i += 1) {
+                                let method_name = methods[i].value.identifier.value;
+                                if (method_name == type_method_node.value.identifier.value) {
+                                    return ResultOptionExtendBlock::Err(ParserError.at(
+                                        ErrorSeverity::HIGH,
+                                        "Redeclaration of method '"
+                                            + method_name
+                                            + "' on type '"
+                                            + type_node.value.to_string()
+                                            + "'.",
+                                        methods[i].value.identifier.span
+                                    ));
+                                }
+                            }
+                            methods.push(type_method_node);
+                        },
+                        OptionTypeMethodNode::None {
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
+        let brace_close = self.consume_must_be(&TokenCategory::BraceClose);
+        if (brace_close matches ResultToken::Err(err)) {
+            return ResultOptionExtendBlock::Err(err);
+        }
+
+        let semicolon = self.consume_must_be(&TokenCategory::Semicolon);
+        if (semicolon matches ResultToken::Err(err)) {
+            return ResultOptionExtendBlock::Err(err);
+        }
+
+        let extend_block = ExtendBlock { type: type_node, methods };
+
+        return ResultOptionExtendBlock::Ok(OptionExtendBlock::Some(extend_block));
+    }
+};

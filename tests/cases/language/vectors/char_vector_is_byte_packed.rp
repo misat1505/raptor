@@ -1,0 +1,83 @@
+struct Buffer {
+    char[] data,
+    i64 used
+};
+
+fn upper_in_place(&char[] chars): void {
+    for (let i = 0; i < chars.size(); i += 1) {
+        if (chars[i] >= 'a' && chars[i] <= 'z') {
+            chars[i] = (chars[i] as u8 - ('a' as u8 - 'A' as u8)) as char;
+        }
+    }
+}
+
+fn shout(str text): str {
+    let chars = str_to_char_vector(&text);
+    upper_in_place(&chars);
+    chars.push('!');
+    return char_vector_to_str(&chars);
+}
+
+fn make(): char[] {
+    let out: char[] = [];
+    for (let i = 0; i < 40; i += 1) {
+        out.push(('a' as u8 + (i % 26) as u8) as char);
+    }
+    return out;
+}
+
+fn first_two(char[] copy): str {
+    copy[0] = 'X';
+    copy[1] = 'Y';
+    return char_vector_to_str(&copy);
+}
+
+# str <-> char[] round trips, including the empty string and non-ASCII bytes
+let empty_text = "";
+let empty_chars = str_to_char_vector(&empty_text);
+println(char_vector_to_str(&empty_chars) + "|");
+let word = "héllo wörld";
+let w = str_to_char_vector(&word);
+println(w.size() as str);
+println(char_vector_to_str(&w));
+println(shout("abc def"));
+
+# growth beyond the first capacity, indexing and copies
+let big = make();
+println(big.size() as str);
+println(char_vector_to_str(&big));
+println(first_two(big));
+println(char_vector_to_str(&big));
+
+# extend into an empty target and into a non-empty one
+let target: char[] = [];
+target.ext(&w);
+target.ext(&big);
+println(target.size() as str);
+println(char_vector_to_str(&target));
+
+# literal of chars, and the value semantics of `let b = a`
+let a = ['p', 'q', 'r'];
+let b = a;
+b[1] = 'Z';
+println(char_vector_to_str(&a) + " " + char_vector_to_str(&b));
+
+# char[] as a struct field and as an element of a vector
+let buf = Buffer { data: [], used: 0 };
+for (let i = 0; i < 20; i += 1) {
+    buf.data.push('0' as char);
+    buf.used += 1;
+}
+buf.data[19] = '9';
+println(char_vector_to_str(&buf.data) + " " + buf.used as str);
+
+let lines: char[][] = [];
+let one = "one";
+let two = "two";
+lines.push(str_to_char_vector(&one));
+lines.push(str_to_char_vector(&two));
+lines[1].push('s');
+println(char_vector_to_str(&lines[0]) + "," + char_vector_to_str(&lines[1]));
+
+# a non-ASCII byte read back through an index
+println((w[1] as u8) as str);

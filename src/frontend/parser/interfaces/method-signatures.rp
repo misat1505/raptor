@@ -1,0 +1,120 @@
+import "signature-parameters.rp";
+
+
+enum OptionMethodSignatureNode {
+    Some(MethodSignatureNode),
+    None
+};
+
+enum ResultOptionMethodSignatureNode {
+    Ok(OptionMethodSignatureNode),
+    Err(ParserError)
+};
+
+
+extend Parser {
+    fn parse_method_signature(self): ResultOptionMethodSignatureNode {
+        let fn_consumed = self.consume_if_matches(&TokenCategory::Fn);
+
+        let fn_token = self.current_token();
+        let has_fn = false;
+        match (fn_consumed) {
+            ResultOptionToken::Err(err) {
+                return ResultOptionMethodSignatureNode::Err(ParserError.from_lexer(&err));
+            },
+            ResultOptionToken::Ok(option_fn) {
+                if (option_fn matches OptionToken::Some(token)) {
+                    fn_token = token;
+                    has_fn = true;
+                }
+            }
+        }
+
+        if (!has_fn) {
+            return ResultOptionMethodSignatureNode::Ok(OptionMethodSignatureNode::None);
+        }
+
+        match (self.parse_identifier()) {
+            ResultOptionIdentifierNode::Err(err) {
+                return ResultOptionMethodSignatureNode::Err(err);
+            },
+            ResultOptionIdentifierNode::Ok(option_identifier) {
+                match (option_identifier) {
+                    OptionIdentifierNode::None {
+                        return ResultOptionMethodSignatureNode::Err(self.emit_error(
+                            &"Couldn't create identifier while parsing struct member."
+                        ));
+                    },
+                    OptionIdentifierNode::Some(identifier) {
+                        let paren_open = self.consume_must_be(&TokenCategory::ParenOpen);
+                        if (paren_open matches ResultToken::Err(err)) {
+                            return ResultOptionMethodSignatureNode::Err(err);
+                        }
+                        let self_node = OptionIdentifierNode::None;
+                        let current_token = self.current_token();
+                        let has_comma_after_self = false;
+                        if (current_token.category matches TokenCategory::Identifier) {
+                            if (current_token.value matches TokenValue::String(ident)) {
+                                if (ident == "self") {
+                                    self_node = OptionIdentifierNode::Some(IdentifierNode {
+                                        value: ident,
+                                        span: current_token.span
+                                    });
+                                    self.next_token();
+                                    let ro_comma_token = self.consume_if_matches(
+                                        &TokenCategory::Comma
+                                    );
+                                    if (
+                                        ro_comma_token matches ResultOptionToken::Ok(option_token)
+                                    ) {
+                                        if (option_token matches OptionToken::Some) {
+                                            has_comma_after_self = true;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        let parameters = match (self.parse_signature_parameters()) {
+                            ResultSignatureParameterNodeVec::Err(err) {
+                                return ResultOptionMethodSignatureNode::Err(err);
+                            },
+                            ResultSignatureParameterNodeVec::Ok(parsed) {
+                                lift parsed;
+                            }
+                        };
+                        if (has_comma_after_self && parameters.size() == 0) {
+                            return ResultOptionMethodSignatureNode::Err(self.emit_error(
+                                &"Expected parameter after comma."
+                            ));
+                        }
+                        let paren_close = self.consume_must_be(&TokenCategory::ParenClose);
+                        if (paren_close matches ResultToken::Err(err)) {
+                            return ResultOptionMethodSignatureNode::Err(err);
+                        }
+                        let colon = self.consume_must_be(&TokenCategory::Colon);
+                        if (colon matches ResultToken::Err(err)) {
+                            return ResultOptionMethodSignatureNode::Err(err);
+                        }
+
+                        let type_call = self.parse_return_type();
+                        if (type_call matches ResultTypeNode::Err(err)) {
+                            return ResultOptionMethodSignatureNode::Err(err);
+                        }
+
+                        if (type_call matches ResultTypeNode::Ok(type_node)) {
+                            return ResultOptionMethodSignatureNode::Ok(OptionMethodSignatureNode::Some(MethodSignatureNode {
+                                value: MethodSignature {
+                                    identifier,
+                                    self_identifier: self_node,
+                                    parameters,
+                                    return_type: type_node
+                                },
+                                span: Span.new(&fn_token.span.start, &type_node.span.end)
+                            }));
+                        }
+                    }
+                }
+            }
+        }
+    }
+};

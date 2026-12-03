@@ -1,0 +1,6 @@
+let x = if (1 > 0) {
+    lift "text";
+} else {
+    lift 5;
+};
+println(x);

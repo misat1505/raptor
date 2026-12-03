@@ -1,0 +1,13 @@
+let a = if (true) { lift 1; } else { lift 2; };
+let b = if (a == 1) { lift 2.5; } else { lift 3.5; };
+let c = if (b > 2.0) { lift true; } else { lift false; };
+let d = if (c) { lift 'x'; } else { lift 'y'; };
+let e = if (c) { lift 7 as u8; } else { lift 9 as u8; };
+let f = if (c) { lift 70000 as i32; } else { lift 1 as i32; };
+
+println(a as str);
+println(b as str);
+println(c as str);
+println(d as str);
+println(e as str);
+println(f as str);

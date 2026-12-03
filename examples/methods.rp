@@ -1,0 +1,52 @@
+enum Status derives Debug, Clone, Json {
+    Active,
+    OutOfStock
+
+    fn foo(self, &Status s): i64 {
+        return 1;
+    }
+};
+
+struct Product derives Debug, Clone, Json {
+    i64 id,
+    str name,
+    i64 price,
+    Status status
+
+    fn get_total_price(self, &i64 quantity): i64 {
+        return self.price * quantity;
+    }
+
+    fn new(i64 id, str name, i64 price, Status status): Product {
+        return Product { id, name, price, status };
+    }
+
+    fn instance_method(self, i64 n): void {
+        for (let i = 0; i < n; i += 1) {
+            println("self.debug() = " + self.debug());
+        }
+    }
+
+    fn class_method(i64 n): void {
+        let dummy = Product.new(5, "Potato", 911, Status::Active);
+        for (let i = 0; i < n; i += 1) {
+            println("dummy.debug() = " + dummy.debug());
+        }
+    }
+};
+
+struct ProductRepository {
+    Product[] products
+};
+
+
+let product = Product { id: 1, name: "Bananas", price: 433, status: Status::OutOfStock };
+
+println(product.get_total_price(&5) as str);
+println(product.status.foo(&Status::OutOfStock) as str);
+println(Product.new(2, "Potato", 3516, Status::OutOfStock).clone().debug());
+println(Product.new(3, "Mushrooms", 3243, Status::Active).json_encode());
+
+let repo = ProductRepository { products: [product] };
+repo.products[0].instance_method(3);
+Product.class_method(4);

@@ -67,7 +67,7 @@
       "patterns": [
         {
           "name": "keyword.control.rp",
-          "match": "\\b(fn|extern|if|else|for|while|switch|return|break|continue|import|as|match|rest|matches|not)\\b"
+          "match": "\\b(fn|extern|if|else|for|while|switch|return|break|continue|import|as|match|rest|matches|not|lift)\\b"
         }
       ]
     },
@@ -147,7 +147,7 @@
       "patterns": [
         {
           "name": "constant.language.rp",
-          "match": "\\b(true|false|let|struct|enum|derives)\\b"
+          "match": "\\b(true|false|let|struct|enum|derives|self|extend|interface|implements)\\b"
         }
       ]
     },

@@ -1,0 +1,6 @@
+let x = "text";
+x = if (1 > 0) {
+    lift 1;
+} else {
+    lift 2;
+};

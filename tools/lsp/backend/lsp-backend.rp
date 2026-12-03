@@ -9,9 +9,13 @@ import "../../../stdlib/string.rp";
 
 struct LspCli {
     str path,
+    str logical_path,
     str out_path,
+    str focus,
     bool to_stdout,
-    bool is_unsafe
+    bool is_unsafe,
+    str[] overlay_paths,
+    str[] overlay_files
 };
 
 struct LspDiagnostic {
@@ -26,13 +30,36 @@ struct Timeval {
     i64 usec
 };
 
+# ---- JSON output ------------------------------------------------------------------------
+#
+# Payload size is dominated by hovers / definitions (tens of thousands of spans), so they are
+# written straight into one `char[]` buffer: no per-span StringBuilder, no per-span escaped file
+# name, digits are pushed one by one instead of going through `as str`. Strings are widened to a
+# `char[]` once (`s[i]` on a `str` runs strlen(s) for the bounds check, so looping over a `str`
+# is O(n^2)).
+
+struct JsonOut {
+    char[] buf,
+    bool stream
+};
+
+# Appends `s` as a JSON string literal (quotes included).
+
+# Every file named by a hover / definition span gets an index into the payload's "files"
+# table, so the (long) path is written once instead of once per span.
+struct FileTable {
+    str[] files,
+    str last_file,
+    i64 last_index
+};
+
 
 extern fn write(i32 fd, str buf, i64 n): i64 as c_write;
 extern fn quick_exit(i32 code): void;
 
 
 fn eprint(str s): void {
-    c_write(2 as i32, s, str_len(s));
+    c_write(2 as i32, s, s.size());
 }
 
 fn eprintln(str s): void {
@@ -57,6 +84,14 @@ fn usage(): void {
             + "    -h, --help          Show this help\n"
             + "    -o, --out <FILE>    Write JSON to FILE (in addition to stdout unless --no-stdout)\n"
             + "    --no-stdout         Do not print JSON on stdout (requires --out)\n"
+            + "    --as <PATH>         Analyze FILE as if it were located at PATH: imports are resolved\n"
+            + "                        relative to PATH and spans refer to it (for unsaved editor buffers)\n"
+            + "    --overlay <PATH> <FILE>\n"
+            + "                        Use the content of FILE instead of the file at PATH, both for the\n"
+            + "                        entry file and for imports (unsaved editor buffers). Repeatable.\n"
+            + "    --focus <PATH>      Emit hovers / definitions only for spans located in PATH.\n"
+            + "                        Diagnostics are never filtered. Cuts the JSON from the whole\n"
+            + "                        program (tens of MB) down to the one open file.\n"
             + "    --unsafe            Skip the semantic checker (still parse / expand)\n\n"
             + "Exit 0 always means a JSON payload was produced.\n"
     );
@@ -64,9 +99,20 @@ fn usage(): void {
 
 fn parse_cli(): LspCli {
     let args = cli_args();
-    let opts = LspCli { path: "", out_path: "", to_stdout: true, is_unsafe: false };
+    let opts = LspCli {
+        path: "",
+        logical_path: "",
+        out_path: "",
+        focus: "",
+        to_stdout: true,
+        is_unsafe: false,
+        overlay_paths: [],
+        overlay_files: []
+    };
+    let ov_paths: str[] = [];
+    let ov_files: str[] = [];
 
-    let n = vector_size(&args);
+    let n = args.size();
     let i = 1;
     while (i < n) {
         let a = args[i];
@@ -85,6 +131,34 @@ fn parse_cli(): LspCli {
             opts.to_stdout = false;
             continue;
         }
+        if (a == "--as") {
+            if (i >= n) {
+                fatal(a + " requires a path.");
+                return opts;
+            }
+            opts.logical_path = args[i];
+            i += 1;
+            continue;
+        }
+        if (a == "--focus") {
+            if (i >= n) {
+                fatal(a + " requires a path.");
+                return opts;
+            }
+            opts.focus = ImportResolver.normalize_path(&args[i]);
+            i += 1;
+            continue;
+        }
+        if (a == "--overlay") {
+            if (i + 1 >= n) {
+                fatal(a + " requires a path and a file.");
+                return opts;
+            }
+            ov_paths.push(args[i]);
+            ov_files.push(args[i + 1]);
+            i += 2;
+            continue;
+        }
         if (a == "-o" || a == "--out") {
             if (i >= n) {
                 fatal(a + " requires a path.");
@@ -94,55 +168,109 @@ fn parse_cli(): LspCli {
             i += 1;
             continue;
         }
-        if (str_starts_with(a, "-")) {
+        if (a.starts_with("-")) {
             eprintln("lsp-backend: unknown option '" + a + "'.\n");
             usage();
             exit_with(1);
             return opts;
         }
-        if (str_len(opts.path) > 0) {
+        if (opts.path.size() > 0) {
             fatal("multiple input files given.");
             return opts;
         }
         opts.path = a;
     }
 
-    if (str_len(opts.path) == 0) {
+    opts.overlay_paths = ov_paths;
+    opts.overlay_files = ov_files;
+
+    if (opts.path.size() == 0) {
         eprintln("lsp-backend: path to file not given.\n");
         usage();
         exit_with(1);
         return opts;
     }
-    if (!opts.to_stdout && str_len(opts.out_path) == 0) {
+    if (!opts.to_stdout && opts.out_path.size() == 0) {
         fatal("--no-stdout requires --out <FILE>.");
         return opts;
     }
     return opts;
 }
 
-fn json_escape(str s): str {
-    let out = "";
-    for (let i = 0; i < str_len(s); i += 1) {
-        let c = s[i];
-        if (c == '\\') {
-            out += "\\\\";
-        } else if (c == '\"') {
-            out += "\\\"";
-        } else if (c == '\n') {
-            out += "\\n";
-        } else if (c == '\r') {
-            out += "\\r";
-        } else if (c == '\t') {
-            out += "\\t";
-        } else {
-            out += c;
-        }
+# stdout mode: flush the buffer in chunks instead of holding the whole (multi-MB) payload
+
+fn jo_flush_if_big(&JsonOut o): void {
+    if (o.stream && o.buf.size() > 262144) {
+        print(char_vector_to_str(&o.buf));
+        o.buf = [];
     }
-    return out;
 }
 
-fn json_str(str s): str {
-    return "\"" + json_escape(s) + "\"";
+fn jo_digit(i64 d): char {
+    return ((48 + d) as u8) as char;
+}
+
+fn jo_i64(&JsonOut o, i64 value): void {
+    let n = value;
+    if (n < 0) {
+        o.buf.push('-');
+        n = 0 - n;
+    }
+    let div = 1;
+    while (n / div >= 10) {
+        div = div * 10;
+    }
+    while (div > 0) {
+        o.buf.push(jo_digit(n / div));
+        n = n % div;
+        div = div / 10;
+    }
+}
+
+fn jo_escape_chars(&JsonOut o, &char[] chars): void {
+    for (let i = 0; i < chars.size(); i += 1) {
+        let c = chars[i];
+        if (c == '\\') {
+            o.buf.push('\\');
+            o.buf.push('\\');
+        } else if (c == '\"') {
+            o.buf.push('\\');
+            o.buf.push('\"');
+        } else if (c == '\n') {
+            o.buf.push('\\');
+            o.buf.push('n');
+        } else if (c == '\r') {
+            o.buf.push('\\');
+            o.buf.push('r');
+        } else if (c == '\t') {
+            o.buf.push('\\');
+            o.buf.push('t');
+        } else {
+            o.buf.push(c);
+        }
+    }
+}
+
+fn jo_string(&JsonOut o, str s): void {
+    let chars = str_to_char_vector(&s);
+    o.buf.push('\"');
+    jo_escape_chars(&o, &chars);
+    o.buf.push('\"');
+}
+
+fn json_escape(str s): str {
+    let o = JsonOut { buf: [], stream: false };
+    let chars = str_to_char_vector(&s);
+    jo_escape_chars(&o, &chars);
+    return char_vector_to_str(&o.buf);
+}
+
+fn json_str(str s): StringBuilder {
+    let sb = StringBuilder.new();
+    sb.push_char('\"');
+    sb.push_str(&json_escape(s));
+    sb.push_char('\"');
+    return sb;
 }
 
 fn span_file(Span span): str {
@@ -152,24 +280,24 @@ fn span_file(Span span): str {
     return "";
 }
 
-fn span_json(Span span): str {
-    return
-        "{"
-            + "\"file\":"
-            + json_str(span_file(span))
-            + ",\"start_line\":"
-            + span.start.line as str
-            + ",\"start_column\":"
-            + span.start.column as str
-            + ",\"end_line\":"
-            + span.end.line as str
-            + ",\"end_column\":"
-            + span.end.column as str
-            + ",\"start_offset\":"
-            + span.start.offset as str
-            + ",\"end_offset\":"
-            + span.end.offset as str
-            + "}";
+fn span_json(Span span): StringBuilder {
+    let sb = StringBuilder.new();
+    sb.push_str(&"{\"file\":");
+    sb.push_builder(&json_str(span_file(span)));
+    sb.push_str(&",\"start_line\":");
+    sb.push_str(&span.start.line as str);
+    sb.push_str(&",\"start_column\":");
+    sb.push_str(&span.start.column as str);
+    sb.push_str(&",\"end_line\":");
+    sb.push_str(&span.end.line as str);
+    sb.push_str(&",\"end_column\":");
+    sb.push_str(&span.end.column as str);
+    sb.push_str(&",\"start_offset\":");
+    sb.push_str(&span.start.offset as str);
+    sb.push_str(&",\"end_offset\":");
+    sb.push_str(&span.end.offset as str);
+    sb.push_char('}');
+    return sb;
 }
 
 fn severity_json(ErrorSeverity level): str {
@@ -179,80 +307,176 @@ fn severity_json(ErrorSeverity level): str {
     return "warning";
 }
 
-fn diagnostic_json(LspDiagnostic d): str {
-    return
-        "{"
-            + "\"severity\":"
-            + json_str(d.severity)
-            + ",\"message\":"
-            + json_str(d.message)
-            + ",\"phase\":"
-            + json_str(d.phase)
-            + ",\"span\":"
-            + span_json(d.span)
-            + "}";
+fn diagnostic_json(LspDiagnostic d): StringBuilder {
+    let sb = StringBuilder.new();
+    sb.push_str(&"{\"severity\":");
+    sb.push_builder(&json_str(d.severity));
+    sb.push_str(&",\"message\":");
+    sb.push_builder(&json_str(d.message));
+    sb.push_str(&",\"phase\":");
+    sb.push_builder(&json_str(d.phase));
+    sb.push_str(&",\"span\":");
+    sb.push_builder(&span_json(d.span));
+    sb.push_char('}');
+    return sb;
 }
 
-fn lsp_hover_info_json_encode(&HoverInfo h): str {
-    return "{" + "\"span\":" + span_json(h.span) + ",\"contents\":" + json_str(h.contents) + "}";
+fn lsp_hover_info_json_encode(&HoverInfo h): StringBuilder {
+    let sb = StringBuilder.new();
+    sb.push_str(&"{\"span\":");
+    sb.push_builder(&span_json(h.span));
+    sb.push_str(&",\"contents\":");
+    sb.push_builder(&json_str(h.contents));
+    sb.push_char('}');
+    return sb;
 }
 
-fn lsp_definition_info_json_encode(&DefinitionInfo d): str {
-    return "{" + "\"use\":" + span_json(d.use_span) + ",\"def\":" + span_json(d.def_span) + "}";
+fn lsp_definition_info_json_encode(&DefinitionInfo d): StringBuilder {
+    let sb = StringBuilder.new();
+    sb.push_str(&"{\"use\":");
+    sb.push_builder(&span_json(d.use_span));
+    sb.push_str(&",\"def\":");
+    sb.push_builder(&span_json(d.def_span));
+    sb.push_char('}');
+    return sb;
 }
 
 fn push_diag(&LspDiagnostic[] out, ErrorSeverity level, str message, str phase, Span span): void {
-    vector_push(
-        &out,
-        LspDiagnostic { severity: severity_json(level), message: message, phase: phase, span: span }
-    );
+    out.push(LspDiagnostic { severity: severity_json(level), message, phase, span });
 }
 
-fn build_payload(
+fn file_table_index(&FileTable t, str file): i64 {
+    if (t.last_index >= 0 && file == t.last_file) {
+        return t.last_index;
+    }
+    let found = 0 - 1;
+    for (let i = 0; i < t.files.size(); i += 1) {
+        if (t.files[i] == file) {
+            found = i;
+            break;
+        }
+    }
+    if (found < 0) {
+        t.files.push(file);
+        found = t.files.size() - 1;
+    }
+    t.last_file = file;
+    t.last_index = found;
+    return found;
+}
+
+# `file,start_line,start_column,end_line,end_column,start_offset,end_offset` (7 numbers)
+fn jo_span_fields(&JsonOut o, &FileTable t, Span span): void {
+    jo_i64(&o, file_table_index(&t, span_file(span)));
+    o.buf.push(',');
+    jo_i64(&o, span.start.line as i64);
+    o.buf.push(',');
+    jo_i64(&o, span.start.column as i64);
+    o.buf.push(',');
+    jo_i64(&o, span.end.line as i64);
+    o.buf.push(',');
+    jo_i64(&o, span.end.column as i64);
+    o.buf.push(',');
+    jo_i64(&o, span.start.offset as i64);
+    o.buf.push(',');
+    jo_i64(&o, span.end.offset as i64);
+}
+
+# Payload layout (hovers / definitions are arrays of arrays to keep it small):
+#   {"ok":bool,
+#    "diagnostics":[{"severity":..,"message":..,"phase":..,"span":{..}}, ..],
+#    "files":["path", ..],
+#    "hovers":[[file,sl,sc,el,ec,so,eo,"contents"], ..],
+#    "definitions":[[file,sl,sc,el,ec,so,eo, file,sl,sc,el,ec,so,eo], ..]}   # use span, def span
+fn jo_lit(&JsonOut o, str text): void {
+    let chars = str_to_char_vector(&text);
+    vector_extend(&o.buf, &chars);
+}
+
+fn build_payload_into(
+    &JsonOut o,
     bool ok,
     &LspDiagnostic[] diagnostics,
     &HoverInfo[] hovers,
     &DefinitionInfo[] definitions
-): str {
-    let json = "{\"ok\":";
+): void {
+    let table = FileTable { files: [], last_file: "", last_index: 0 - 1 };
+
     if (ok) {
-        json += "true";
+        jo_lit(&o, "{\"ok\":true,\"diagnostics\":[");
     } else {
-        json += "false";
+        jo_lit(&o, "{\"ok\":false,\"diagnostics\":[");
+    }
+    for (let i = 0; i < diagnostics.size(); i += 1) {
+        if (i != 0) {
+            o.buf.push(',');
+        }
+        jo_lit(&o, diagnostic_json(diagnostics[i]).to_string());
     }
 
-    json += ",\"diagnostics\":[";
-    for (let i = 0; i < vector_size(&diagnostics); i += 1) {
+    jo_lit(&o, "],\"definitions\":[");
+    for (let i = 0; i < definitions.size(); i += 1) {
         if (i != 0) {
-            json += ",";
+            o.buf.push(',');
         }
-        json += diagnostic_json(diagnostics[i]);
+        let d = definitions[i];
+        o.buf.push('[');
+        jo_span_fields(&o, &table, d.use_span);
+        o.buf.push(',');
+        jo_span_fields(&o, &table, d.def_span);
+        o.buf.push(']');
+        jo_flush_if_big(&o);
     }
 
-    json += "],\"definitions\":[";
-    for (let i = 0; i < vector_size(&definitions); i += 1) {
+    jo_lit(&o, "],\"hovers\":[");
+    for (let i = 0; i < hovers.size(); i += 1) {
         if (i != 0) {
-            json += ",";
+            o.buf.push(',');
         }
-        json += lsp_definition_info_json_encode(&definitions[i]);
+        let h = hovers[i];
+        o.buf.push('[');
+        jo_span_fields(&o, &table, h.span);
+        o.buf.push(',');
+        jo_string(&o, h.contents);
+        o.buf.push(']');
+        jo_flush_if_big(&o);
     }
 
-    json += "],\"hovers\":[";
-    for (let i = 0; i < vector_size(&hovers); i += 1) {
+    # The table is only complete once every span was written, and JSON object order is free.
+    jo_lit(&o, "],\"files\":[");
+    for (let i = 0; i < table.files.size(); i += 1) {
         if (i != 0) {
-            json += ",";
+            o.buf.push(',');
         }
-        json += lsp_hover_info_json_encode(&hovers[i]);
+        jo_string(&o, table.files[i]);
     }
-    json += "]}";
-    return json;
+    jo_lit(&o, "]}");
+}
+
+# stdout is written in chunks (the payload is multi-MB); `--out` needs the whole string.
+fn emit_payload(
+    &LspCli opts,
+    bool ok,
+    &LspDiagnostic[] diagnostics,
+    &HoverInfo[] hovers,
+    &DefinitionInfo[] definitions
+): void {
+    let stream = opts.to_stdout && opts.out_path.size() == 0;
+    let o = JsonOut { buf: [], stream };
+    build_payload_into(&o, ok, &diagnostics, &hovers, &definitions);
+    let payload = char_vector_to_str(&o.buf);
+    if (stream) {
+        println(payload);
+        return;
+    }
+    emit_json(&opts, payload);
 }
 
 fn emit_json(&LspCli opts, str json): void {
     if (opts.to_stdout) {
         println(json);
     }
-    if (str_len(opts.out_path) > 0) {
+    if (opts.out_path.size() > 0) {
         write_file(opts.out_path, json);
     }
 }
@@ -261,22 +485,46 @@ fn default_lexer_options(): LexerOptions {
     return LexerOptions { max_comment_length: 500, max_identifier_length: 100 };
 }
 
-fn parse_source(str source, str path, LexerOptions lexer_options): ResultProgram {
-    let src = lazy_stream_reader_new(source, OptionStr::Some(path));
-    let lexer = lexer_new(src, lexer_options);
-    match (parser_new(lexer)) {
+fn parse_source(str source, str path, LexerOptions lexer_options, str focus): ResultProgram {
+    let src = LazyStreamReader.new(&source, &OptionStr::Some(path));
+    let lexer = Lexer.new(&src, &lexer_options);
+    match (Parser.new(&lexer)) {
         ResultParser::Err(err) {
             return ResultProgram::Err(err);
         },
         ResultParser::Ok(parser) {
-            return parser_parse(&parser);
+            # Skeleton mode: only the focus file needs function bodies (see --focus).
+            if (focus != "" && ImportResolver.normalize_path(&path) != focus) {
+                parser.set_skip_bodies(true);
+            }
+            return parser.parse();
         }
     }
 }
 
 fn empty_span_at_file(str path): Span {
-    let pos = position_new(1, 1, 0, OptionStr::Some(path));
-    return span_new(pos, pos);
+    let pos = Position.new(1, 1, 0, OptionStr::Some(path));
+    return Span.new(&pos, &pos);
+}
+
+# The path the analyzed source claims to live at: `--as` if given, otherwise
+# the file that is actually read.
+fn logical_path(&LspCli opts): str {
+    if (opts.logical_path.size() > 0) {
+        return opts.logical_path;
+    }
+    return opts.path;
+}
+
+# Index of the `--overlay` entry for `path` (compared normalized), or -1.
+fn overlay_index(&LspCli opts, str path): i64 {
+    let target = ImportResolver.normalize_path(&path);
+    for (let i = 0; i < opts.overlay_paths.size(); i += 1) {
+        if (ImportResolver.normalize_path(&opts.overlay_paths[i]) == target) {
+            return i;
+        }
+    }
+    return -1;
 }
 
 fn analyze_and_emit(&LspCli opts): void {
@@ -285,39 +533,49 @@ fn analyze_and_emit(&LspCli opts): void {
     let definitions: DefinitionInfo[] = [];
     let ok = true;
 
-    if (!exists_file(opts.path)) {
+    let entry_overlay = overlay_index(&opts, opts.path);
+
+    if (entry_overlay < 0 && !exists_file(opts.path)) {
         push_diag(
             &diagnostics,
             ErrorSeverity::HIGH,
             "File not found: " + opts.path,
             "io",
-            empty_span_at_file(opts.path)
+            empty_span_at_file(logical_path(&opts))
         );
-        emit_json(&opts, build_payload(false, &diagnostics, &hovers, &definitions));
+        emit_payload(&opts, false, &diagnostics, &hovers, &definitions);
         return;
     }
 
-    let source = read_file(opts.path);
+    let source = if (entry_overlay >= 0) {
+        lift read_file(opts.overlay_files[entry_overlay]);
+    } else {
+        lift read_file(opts.path);
+    };
     let lexer_options = default_lexer_options();
 
-    match (parse_source(source, opts.path, lexer_options)) {
+    match (parse_source(source, logical_path(&opts), lexer_options, opts.focus)) {
         ResultProgram::Err(err) {
             push_diag(&diagnostics, err.level, err.message, "parser", err.span);
-            emit_json(&opts, build_payload(false, &diagnostics, &hovers, &definitions));
+            emit_payload(&opts, false, &diagnostics, &hovers, &definitions);
             return;
         },
         ResultProgram::Ok(parsed) {
-            let resolver = import_resolver_new(lexer_options);
-            match (import_resolver_resolve(&resolver, opts.path, &parsed)) {
+            let resolver = ImportResolver.new(&lexer_options);
+            resolver.set_skeleton_except(&opts.focus);
+            for (let k = 0; k < opts.overlay_paths.size(); k += 1) {
+                resolver.add_overlay(&opts.overlay_paths[k], &read_file(opts.overlay_files[k]));
+            }
+            match (resolver.resolve(&logical_path(&opts), &parsed)) {
                 ResultProgram::Err(err) {
                     push_diag(&diagnostics, err.level, err.message, "import", err.span);
-                    emit_json(&opts, build_payload(false, &diagnostics, &hovers, &definitions));
+                    emit_payload(&opts, false, &diagnostics, &hovers, &definitions);
                     return;
                 },
                 ResultProgram::Ok(program) {
-                    let expander = macro_expander_new();
-                    macro_expander_run(&expander, &program);
-                    for (let i = 0; i < vector_size(&expander.errors); i += 1) {
+                    let expander = MacroExpander.new();
+                    expander.run(&program);
+                    for (let i = 0; i < expander.errors.size(); i += 1) {
                         let err = expander.errors[i];
                         push_diag(&diagnostics, err.level, err.message, "macro", err.span);
                         if (err.level matches ErrorSeverity::HIGH) {
@@ -325,15 +583,20 @@ fn analyze_and_emit(&LspCli opts): void {
                         }
                     }
                     if (!ok) {
-                        emit_json(&opts, build_payload(ok, &diagnostics, &hovers, &definitions));
+                        emit_payload(&opts, ok, &diagnostics, &hovers, &definitions);
                         return;
                     }
 
                     if (!opts.is_unsafe) {
-                        let checker = semantic_checker_new();
-                        semantic_checker_check(&checker, &program);
+                        let checker = SemanticChecker.new();
 
-                        for (let i = 0; i < vector_size(&checker.errors); i += 1) {
+                        # With `--focus` the checker skips function bodies of other files and
+                        # records hovers / definitions only for the focus file: nothing else
+                        # is shown by the editor.
+                        checker.set_focus(&opts.focus);
+                        checker.check(&program);
+
+                        for (let i = 0; i < checker.errors.size(); i += 1) {
                             let err = checker.errors[i];
                             push_diag(&diagnostics, err.level, err.message, "semantic", err.span);
                             if (err.level matches ErrorSeverity::HIGH) {
@@ -345,7 +608,7 @@ fn analyze_and_emit(&LspCli opts): void {
                         definitions = checker.definitions;
                     }
 
-                    emit_json(&opts, build_payload(ok, &diagnostics, &hovers, &definitions));
+                    emit_payload(&opts, ok, &diagnostics, &hovers, &definitions);
                     return;
                 }
             }

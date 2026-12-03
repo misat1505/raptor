@@ -37,29 +37,20 @@ extend Parser {
             return ResultOptionStatementNode::Err(err);
         }
 
-        let condition_call = self.parse_expression();
-        let condition = ExpressionNode {
-            value: Expression::Literal(Literal::True),
-            span: self.current_token().span
-        };
-        let found_condition = false;
-        match (condition_call) {
+        let condition = match (self.parse_expression()) {
             ResultOptionExpressionNode::Err(err) {
                 return ResultOptionStatementNode::Err(err);
             },
             ResultOptionExpressionNode::Ok(option_condition) {
                 if (option_condition matches OptionExpressionNode::Some(expr)) {
-                    condition = expr;
-                    found_condition = true;
+                    lift expr;
+                } else {
+                    return ResultOptionStatementNode::Err(self.emit_error(
+                        &"Couldn't create expression while parsing if statement."
+                    ));
                 }
             }
-        }
-
-        if (!found_condition) {
-            return ResultOptionStatementNode::Err(self.emit_error(
-                &"Couldn't create expression while parsing if statement."
-            ));
-        }
+        };
 
         match (self.consume_if_matches(&TokenCategory::ParenClose)) {
             ResultOptionToken::Err(err) {
@@ -72,26 +63,20 @@ extend Parser {
             }
         }
 
-        let true_block_call = self.parse_statement_block();
-        let true_block = Parser.while_synthetic_break_block(condition.span);
-        let found_true_block = false;
-        match (true_block_call) {
+        let true_block = match (self.parse_statement_block()) {
             ResultOptionBlockNode::Err(err) {
                 return ResultOptionStatementNode::Err(err);
             },
             ResultOptionBlockNode::Ok(option_true_block) {
                 if (option_true_block matches OptionBlockNode::Some(block)) {
-                    true_block = block;
-                    found_true_block = true;
+                    lift block;
+                } else {
+                    return ResultOptionStatementNode::Err(self.emit_error(
+                        &"Couldn't create statement block while parsing if statement."
+                    ));
                 }
             }
-        }
-
-        if (!found_true_block) {
-            return ResultOptionStatementNode::Err(self.emit_error(
-                &"Couldn't create statement block while parsing if statement."
-            ));
-        }
+        };
 
         let false_block = OptionBlockNode::None;
         match (self.consume_if_matches(&TokenCategory::Else)) {
@@ -148,59 +133,39 @@ extend Parser {
             return ResultOptionStatementNode::Err(err);
         }
 
-        let arm_call = self.parse_match_arm_without_block();
-        let arm = MatchArmNode {
-            value: MatchArm {
-                enum_name: IdentifierNode { value: "", span: condition.span },
-                variant_name: IdentifierNode { value: "", span: condition.span },
-                variant_value: OptionIdentifierNode::None,
-                block: Parser.while_synthetic_break_block(condition.span)
-            },
-            span: condition.span
-        };
-        let found_arm = false;
-        match (arm_call) {
+        let arm = match (self.parse_match_arm_without_block()) {
             ResultOptionMatchArmNode::Err(err) {
                 return ResultOptionStatementNode::Err(err);
             },
             ResultOptionMatchArmNode::Ok(option_arm) {
                 if (option_arm matches OptionMatchArmNode::Some(parsed_arm)) {
-                    arm = parsed_arm;
-                    found_arm = true;
+                    lift parsed_arm;
+                } else {
+                    return ResultOptionStatementNode::Err(self.emit_error(
+                        &"Couldn't create match arm while parsing if-matches statement."
+                    ));
                 }
             }
-        }
-
-        if (!found_arm) {
-            return ResultOptionStatementNode::Err(self.emit_error(
-                &"Couldn't create match arm while parsing if-matches statement."
-            ));
-        }
+        };
 
         if (self.consume_must_be(&TokenCategory::ParenClose) matches ResultToken::Err(err)) {
             return ResultOptionStatementNode::Err(err);
         }
 
-        let match_block_call = self.parse_statement_block();
-        let match_block = Parser.while_synthetic_break_block(condition.span);
-        let found_match_block = false;
-        match (match_block_call) {
+        let match_block = match (self.parse_statement_block()) {
             ResultOptionBlockNode::Err(err) {
                 return ResultOptionStatementNode::Err(err);
             },
             ResultOptionBlockNode::Ok(option_match_block) {
                 if (option_match_block matches OptionBlockNode::Some(block)) {
-                    match_block = block;
-                    found_match_block = true;
+                    lift block;
+                } else {
+                    return ResultOptionStatementNode::Err(self.emit_error(
+                        &"Couldn't create statement block while parsing if-matches statement."
+                    ));
                 }
             }
-        }
-
-        if (!found_match_block) {
-            return ResultOptionStatementNode::Err(self.emit_error(
-                &"Couldn't create statement block while parsing if-matches statement."
-            ));
-        }
+        };
 
         let has_else = false;
         match (self.consume_if_matches(&TokenCategory::Else)) {
@@ -220,24 +185,22 @@ extend Parser {
         };
 
         if (has_else) {
-            let found_rest_block = false;
-            match (self.parse_statement_block()) {
+            let block = match (self.parse_statement_block()) {
                 ResultOptionBlockNode::Err(err) {
                     return ResultOptionStatementNode::Err(err);
                 },
                 ResultOptionBlockNode::Ok(option_rest_block) {
                     if (option_rest_block matches OptionBlockNode::Some(block)) {
-                        rest_block = block;
-                        found_rest_block = true;
+                        lift block;
+                    } else {
+                        return ResultOptionStatementNode::Err(self.emit_error(
+                            &"Couldn't create statement block while parsing if-matches else statement."
+                        ));
                     }
                 }
-            }
+            };
 
-            if (!found_rest_block) {
-                return ResultOptionStatementNode::Err(self.emit_error(
-                    &"Couldn't create statement block while parsing if-matches else statement."
-                ));
-            }
+            rest_block = block;
         }
 
         if (is_negating) {

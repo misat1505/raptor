@@ -34,26 +34,20 @@ extend Parser {
             return ResultOptionInterfaceDeclaration::Ok(OptionInterfaceDeclaration::None);
         }
 
-        let identifier_call = self.parse_identifier();
-        let identifier_node = IdentifierNode { value: "", span: self.current_token().span };
-        let found_identifier = false;
-        match (identifier_call) {
+        let identifier_node = match (self.parse_identifier()) {
             ResultOptionIdentifierNode::Err(err) {
                 return ResultOptionInterfaceDeclaration::Err(err);
             },
             ResultOptionIdentifierNode::Ok(option_identifier) {
                 if (option_identifier matches OptionIdentifierNode::Some(i)) {
-                    identifier_node = i;
-                    found_identifier = true;
+                    lift i;
+                } else {
+                    return ResultOptionInterfaceDeclaration::Err(self.emit_error(
+                        &"Couldn't create identifier while parsing interface declaration."
+                    ));
                 }
             }
-        }
-
-        if (!found_identifier) {
-            return ResultOptionInterfaceDeclaration::Err(self.emit_error(
-                &"Couldn't create identifier while parsing interface declaration."
-            ));
-        }
+        };
 
         let brace_open = self.consume_must_be(&TokenCategory::BraceOpen);
         if (brace_open matches ResultToken::Err(err)) {

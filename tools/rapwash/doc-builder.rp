@@ -442,10 +442,7 @@ struct DocBuilder derives Debug {
 
         for (let i = 0; i < self.ast.declared_types.size(); i += 1) {
             let node = self.ast.declared_types[i];
-            let type_decl = node.value;
-            let item = Doc::Text("");
-
-            match (type_decl) {
+            let item = match (node.value) {
                 DeclaredType::Struct(struct_decl) {
                     let type_derives: Doc[] = [];
                     for (let j = 0; j < struct_decl.struct_derives.size(); j += 1) {
@@ -475,7 +472,7 @@ struct DocBuilder derives Debug {
                         type_implementations.push(Doc::Text(struct_decl.implementations[j].value));
                     }
 
-                    item = DocBuilder.type_decl_doc(
+                    lift DocBuilder.type_decl_doc(
                         "struct",
                         struct_decl.identifier.value,
                         &type_derives,
@@ -513,7 +510,7 @@ struct DocBuilder derives Debug {
                         type_implementations.push(Doc::Text(enum_decl.implementations[j].value));
                     }
 
-                    item = DocBuilder.type_decl_doc(
+                    lift DocBuilder.type_decl_doc(
                         "enum",
                         enum_decl.identifier.value,
                         &type_derives,
@@ -522,7 +519,7 @@ struct DocBuilder derives Debug {
                         &methods
                     );
                 }
-            }
+            };
 
             declarations.push(
                 self.with_comments(

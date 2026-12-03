@@ -115,18 +115,16 @@ extend Parser {
                             let current_category = self.current_token().category;
 
                             if (current_category matches TokenCategory::BracketOpen) {
-                                let bracket_open_consumed = self.consume_must_be(
-                                    &TokenCategory::BracketOpen
-                                );
-                                let bracket_open_token = self.current_token();
-                                match (bracket_open_consumed) {
+                                let bracket_open_token = match (
+                                    self.consume_must_be(&TokenCategory::BracketOpen)
+                                ) {
                                     ResultToken::Err(err) {
                                         return ResultOptionStatementNode::Err(err);
                                     },
                                     ResultToken::Ok(token) {
-                                        bracket_open_token = token;
+                                        lift token;
                                     }
-                                }
+                                };
 
                                 match (self.parse_expression()) {
                                     ResultOptionExpressionNode::Err(err) {
@@ -164,16 +162,14 @@ extend Parser {
                                     }
                                 }
                             } else if (current_category matches TokenCategory::Dot) {
-                                let dot_consumed = self.consume_must_be(&TokenCategory::Dot);
-                                let dot_token = self.current_token();
-                                match (dot_consumed) {
+                                let dot_token = match (self.consume_must_be(&TokenCategory::Dot)) {
                                     ResultToken::Err(err) {
                                         return ResultOptionStatementNode::Err(err);
                                     },
                                     ResultToken::Ok(token) {
-                                        dot_token = token;
+                                        lift token;
                                     }
-                                }
+                                };
 
                                 match (self.parse_identifier()) {
                                     ResultOptionIdentifierNode::Err(err) {
@@ -425,15 +421,14 @@ extend Parser {
                                             &"Can't parse method call as statement."
                                         ));
                                     }
-                                    let arguments: ArgumentNode[] = [];
-                                    match (self.parse_arguments()) {
+                                    let arguments = match (self.parse_arguments()) {
                                         ResultArgumentNodeVec::Err(err) {
                                             return ResultOptionStatementNode::Err(err);
                                         },
                                         ResultArgumentNodeVec::Ok(parsed_arguments) {
-                                            arguments = parsed_arguments;
+                                            lift parsed_arguments;
                                         }
-                                    }
+                                    };
 
                                     match (self.consume_must_be(&TokenCategory::ParenClose)) {
                                         ResultToken::Err(err) {

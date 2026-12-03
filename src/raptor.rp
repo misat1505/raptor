@@ -376,15 +376,14 @@ fn compile_and_maybe_run(&CliOptions opts, &Program program, f64 total_started):
     let stem = file_stem(opts.path);
     let ir_path = "build/" + stem + ".ll";
     let obj_path = "build/" + stem + ".o";
-    let exe_path = "build/" + stem;
-    match (opts.output_path) {
+    let exe_path = match (opts.output_path) {
         OptionStr::Some(p) {
-            exe_path = p;
+            lift p;
         },
         OptionStr::None {
-            exe_path = "build/" + stem;
+            lift "build/" + stem;
         }
-    }
+    };
 
     let mkdir_build = "mkdir -p build";
     system(mkdir_build);

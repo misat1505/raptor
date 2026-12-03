@@ -2624,12 +2624,11 @@ extend LLVMIRCodegen {
             self.compile_expression(&ops[i]);
             let v = self.last_value;
             let t = self.last_type;
-            let sp = v;
-            if (t != "ptr" && self.expr_rtype(&ops[i]) == "char") {
-                sp = self.char_to_str(&v);
+            let sp = if (t != "ptr" && self.expr_rtype(&ops[i]) == "char") {
+                lift self.char_to_str(&v);
             } else {
-                sp = self.to_str_value(&v, &t);
-            }
+                lift self.to_str_value(&v, &t);
+            };
             ptrs.push(sp);
 
             # Converted numbers / chars and fresh strings are temporaries to drop.
@@ -2727,18 +2726,16 @@ extend LLVMIRCodegen {
                     r_is_strish = true;
                 }
                 if (l_is_strish || r_is_strish) {
-                    let lptr = lv;
-                    if (l_is_char) {
-                        lptr = self.char_to_str(&lv);
+                    let lptr = if (l_is_char) {
+                        lift self.char_to_str(&lv);
                     } else {
-                        lptr = self.to_str_value(&lv, &lt);
-                    }
-                    let rptr = rv;
-                    if (r_is_char) {
-                        rptr = self.char_to_str(&rv);
+                        lift self.to_str_value(&lv, &lt);
+                    };
+                    let rptr = if (r_is_char) {
+                        lift self.char_to_str(&rv);
                     } else {
-                        rptr = self.to_str_value(&rv, &rt);
-                    }
+                        lift self.to_str_value(&rv, &rt);
+                    };
                     let llen = self.str_size(&lptr);
                     let rlen = self.str_size(&rptr);
                     let sum = self.ir.tmp();

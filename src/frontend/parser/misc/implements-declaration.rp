@@ -8,17 +8,14 @@ import "../core.rp";
 extend Parser {
     fn parse_implements_declaration(self): ResultIdentifierNodeVec {
         # derives_declaration = implements, identifier, { ",", identifier };
-        let consumed_derives_keyword = self.consume_if_matches(&TokenCategory::Implements);
-
-        let has_implements_keyword = OptionToken::None;
-        match (consumed_derives_keyword) {
+        let has_implements_keyword = match (self.consume_if_matches(&TokenCategory::Implements)) {
             ResultOptionToken::Err(err) {
                 return ResultIdentifierNodeVec::Err(ParserError.from_lexer(&err));
             },
             ResultOptionToken::Ok(t) {
-                has_implements_keyword = t;
+                lift t;
             }
-        }
+        };
 
         if (has_implements_keyword matches OptionToken::None) {
             return ResultIdentifierNodeVec::Ok([]);
@@ -45,16 +42,14 @@ extend Parser {
         }
 
         while (true) {
-            let comma = self.consume_if_matches(&TokenCategory::Comma);
-            let has_comma = OptionToken::None;
-            match (comma) {
+            let has_comma = match (self.consume_if_matches(&TokenCategory::Comma)) {
                 ResultOptionToken::Err(err) {
                     return ResultIdentifierNodeVec::Err(ParserError.from_lexer(&err));
                 },
                 ResultOptionToken::Ok(t) {
-                    has_comma = t;
+                    lift t;
                 }
-            }
+            };
 
             if (has_comma matches OptionToken::None) {
                 break;

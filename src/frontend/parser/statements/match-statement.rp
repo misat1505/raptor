@@ -32,29 +32,20 @@ extend Parser {
             return ResultOptionStatementNode::Err(err);
         }
 
-        let expression_call = self.parse_expression();
-        let expression = ExpressionNode {
-            value: Expression::Literal(Literal::True),
-            span: self.current_token().span
-        };
-        let found_expression = false;
-        match (expression_call) {
+        let expression = match (self.parse_expression()) {
             ResultOptionExpressionNode::Err(err) {
                 return ResultOptionStatementNode::Err(err);
             },
             ResultOptionExpressionNode::Ok(option_expression) {
                 if (option_expression matches OptionExpressionNode::Some(expr)) {
-                    expression = expr;
-                    found_expression = true;
+                    lift expr;
+                } else {
+                    return ResultOptionStatementNode::Err(self.emit_error(
+                        &"Expected an expression after 'match ('."
+                    ));
                 }
             }
-        }
-
-        if (!found_expression) {
-            return ResultOptionStatementNode::Err(self.emit_error(
-                &"Expected an expression after 'match ('."
-            ));
-        }
+        };
 
         if (self.consume_must_be(&TokenCategory::ParenClose) matches ResultToken::Err(err)) {
             return ResultOptionStatementNode::Err(err);
@@ -64,15 +55,14 @@ extend Parser {
             return ResultOptionStatementNode::Err(err);
         }
 
-        let match_arms: MatchArmNode[] = [];
-        match (self.parse_match_arms()) {
+        let match_arms = match (self.parse_match_arms()) {
             ResultMatchArmNodeVec::Err(err) {
                 return ResultOptionStatementNode::Err(err);
             },
             ResultMatchArmNodeVec::Ok(arms) {
-                match_arms = arms;
+                lift arms;
             }
-        }
+        };
 
         let rest_arm = OptionBlockNode::None;
         if (self.current_token().category matches TokenCategory::Rest) {
@@ -177,49 +167,37 @@ extend Parser {
         # match_arm = identifier, "::", identifier, [ "(", identifier, ")" ], statement_block;
         let start_position = self.current_token().span.start;
 
-        let enum_name_call = self.parse_identifier();
-        let enum_name = IdentifierNode { value: "", span: self.current_token().span };
-        let found_enum_name = false;
-        match (enum_name_call) {
+        let enum_name = match (self.parse_identifier()) {
             ResultOptionIdentifierNode::Err(err) {
                 return ResultOptionMatchArmNode::Err(err);
             },
             ResultOptionIdentifierNode::Ok(option_name) {
                 if (option_name matches OptionIdentifierNode::Some(name)) {
-                    enum_name = name;
-                    found_enum_name = true;
+                    lift name;
+                } else {
+                    return ResultOptionMatchArmNode::Ok(OptionMatchArmNode::None);
                 }
             }
-        }
-
-        if (!found_enum_name) {
-            return ResultOptionMatchArmNode::Ok(OptionMatchArmNode::None);
-        }
+        };
 
         if (self.consume_must_be(&TokenCategory::DoubleColon) matches ResultToken::Err(err)) {
             return ResultOptionMatchArmNode::Err(err);
         }
 
-        let variant_name_call = self.parse_identifier();
-        let variant_name = IdentifierNode { value: "", span: self.current_token().span };
-        let found_variant_name = false;
-        match (variant_name_call) {
+        let variant_name = match (self.parse_identifier()) {
             ResultOptionIdentifierNode::Err(err) {
                 return ResultOptionMatchArmNode::Err(err);
             },
             ResultOptionIdentifierNode::Ok(option_name) {
                 if (option_name matches OptionIdentifierNode::Some(name)) {
-                    variant_name = name;
-                    found_variant_name = true;
+                    lift name;
+                } else {
+                    return ResultOptionMatchArmNode::Err(self.emit_error(
+                        &"Expected an enum variant name in match arm."
+                    ));
                 }
             }
-        }
-
-        if (!found_variant_name) {
-            return ResultOptionMatchArmNode::Err(self.emit_error(
-                &"Expected an enum variant name in match arm."
-            ));
-        }
+        };
 
         let variant_value = OptionIdentifierNode::None;
 
@@ -284,49 +262,37 @@ extend Parser {
         # match_arm = identifier, "::", identifier, [ "(", identifier, ")" ];
         let start_position = self.current_token().span.start;
 
-        let enum_name_call = self.parse_identifier();
-        let enum_name = IdentifierNode { value: "", span: self.current_token().span };
-        let found_enum_name = false;
-        match (enum_name_call) {
+        let enum_name = match (self.parse_identifier()) {
             ResultOptionIdentifierNode::Err(err) {
                 return ResultOptionMatchArmNode::Err(err);
             },
             ResultOptionIdentifierNode::Ok(option_name) {
                 if (option_name matches OptionIdentifierNode::Some(name)) {
-                    enum_name = name;
-                    found_enum_name = true;
+                    lift name;
+                } else {
+                    return ResultOptionMatchArmNode::Ok(OptionMatchArmNode::None);
                 }
             }
-        }
-
-        if (!found_enum_name) {
-            return ResultOptionMatchArmNode::Ok(OptionMatchArmNode::None);
-        }
+        };
 
         if (self.consume_must_be(&TokenCategory::DoubleColon) matches ResultToken::Err(err)) {
             return ResultOptionMatchArmNode::Err(err);
         }
 
-        let variant_name_call = self.parse_identifier();
-        let variant_name = IdentifierNode { value: "", span: self.current_token().span };
-        let found_variant_name = false;
-        match (variant_name_call) {
+        let variant_name = match (self.parse_identifier()) {
             ResultOptionIdentifierNode::Err(err) {
                 return ResultOptionMatchArmNode::Err(err);
             },
             ResultOptionIdentifierNode::Ok(option_name) {
                 if (option_name matches OptionIdentifierNode::Some(name)) {
-                    variant_name = name;
-                    found_variant_name = true;
+                    lift name;
+                } else {
+                    return ResultOptionMatchArmNode::Err(self.emit_error(
+                        &"Expected an enum variant name in match arm."
+                    ));
                 }
             }
-        }
-
-        if (!found_variant_name) {
-            return ResultOptionMatchArmNode::Err(self.emit_error(
-                &"Expected an enum variant name in match arm."
-            ));
-        }
+        };
 
         let variant_value = OptionIdentifierNode::None;
         let end_position = variant_name.span.end;

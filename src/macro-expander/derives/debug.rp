@@ -12,17 +12,14 @@ extend MacroExpander {
         }
 
         let format = MacroExpander.sb_format_debug();
-        let stmts: StatementNode[] = [];
-        let method_based_block = MacroExpander.block(&stmts);
-
-        match (declared_type) {
+        let method_based_block = match (declared_type) {
             DeclaredType::Enum(enum_declaration) {
-                method_based_block = MacroExpander.enum_debug_block(&program, enum_declaration);
+                lift MacroExpander.enum_debug_block(&program, enum_declaration);
             },
             DeclaredType::Struct(struct_declaration) {
-                method_based_block = MacroExpander.struct_debug_block(&program, struct_declaration);
+                lift MacroExpander.struct_debug_block(&program, struct_declaration);
             }
-        }
+        };
 
         MacroExpander.sb_install(&self, &declared_type, &format, &method_based_block, &derive_span);
     }

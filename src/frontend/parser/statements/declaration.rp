@@ -28,26 +28,20 @@ extend Parser {
             return ResultOptionStatementNode::Ok(OptionStatementNode::None);
         }
 
-        let identifier_call = self.parse_identifier();
-        let identifier = IdentifierNode { value: "", span: self.current_token().span };
-        let found_identifier = false;
-        match (identifier_call) {
+        let identifier = match (self.parse_identifier()) {
             ResultOptionIdentifierNode::Err(err) {
                 return ResultOptionStatementNode::Err(err);
             },
             ResultOptionIdentifierNode::Ok(option_identifier) {
                 if (option_identifier matches OptionIdentifierNode::Some(i)) {
-                    identifier = i;
-                    found_identifier = true;
+                    lift i;
+                } else {
+                    return ResultOptionStatementNode::Err(self.emit_error(
+                        &"Couldn't create identifier while parsing variable declaration."
+                    ));
                 }
             }
-        }
-
-        if (!found_identifier) {
-            return ResultOptionStatementNode::Err(self.emit_error(
-                &"Couldn't create identifier while parsing variable declaration."
-            ));
-        }
+        };
 
         let var_type = OptionTypeNode::None;
 

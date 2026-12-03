@@ -108,17 +108,14 @@ extend Parser {
     }
 
     fn void_type_or_error(self): ResultTypeNode {
-        let consumed = self.consume_if_matches(&TokenCategory::Void);
-
-        let option_token = OptionToken::None;
-        match (consumed) {
+        let option_token = match (self.consume_if_matches(&TokenCategory::Void)) {
             ResultOptionToken::Err(err) {
                 return ResultTypeNode::Err(ParserError.from_lexer(&err));
             },
             ResultOptionToken::Ok(t) {
-                option_token = t;
+                lift t;
             }
-        }
+        };
 
         match (option_token) {
             OptionToken::Some(token) {

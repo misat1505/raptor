@@ -35,15 +35,14 @@ extend Parser {
             return ResultOptionStatementNode::Err(err);
         }
 
-        let switch_expressions: SwitchExpressionNode[] = [];
-        match (self.parse_switch_expressions()) {
+        let switch_expressions = match (self.parse_switch_expressions()) {
             ResultSwitchExpressionNodeVec::Err(err) {
                 return ResultOptionStatementNode::Err(err);
             },
             ResultSwitchExpressionNodeVec::Ok(parsed) {
-                switch_expressions = parsed;
+                lift parsed;
             }
-        }
+        };
 
         if (self.consume_must_be(&TokenCategory::ParenClose) matches ResultToken::Err(err)) {
             return ResultOptionStatementNode::Err(err);
@@ -152,28 +151,18 @@ extend Parser {
 
     fn parse_switch_expression(self): ResultOptionSwitchExpressionNode {
         # switch_expression = expression, [ ":", identifier ];
-        let expression_call = self.parse_expression();
-
-        let expression = ExpressionNode {
-            value: Expression::Literal(Literal::True),
-            span: self.current_token().span
-        };
-        let found_expression = false;
-        match (expression_call) {
+        let expression = match (self.parse_expression()) {
             ResultOptionExpressionNode::Err(err) {
                 return ResultOptionSwitchExpressionNode::Err(err);
             },
             ResultOptionExpressionNode::Ok(option_expression) {
                 if (option_expression matches OptionExpressionNode::Some(expr)) {
-                    expression = expr;
-                    found_expression = true;
+                    lift expr;
+                } else {
+                    return ResultOptionSwitchExpressionNode::Ok(OptionSwitchExpressionNode::None);
                 }
             }
-        }
-
-        if (!found_expression) {
-            return ResultOptionSwitchExpressionNode::Ok(OptionSwitchExpressionNode::None);
-        }
+        };
 
         let start_position = expression.span.start;
         let alias = OptionIdentifierNode::None;
@@ -228,29 +217,20 @@ extend Parser {
             return ResultOptionSwitchCaseNode::Ok(OptionSwitchCaseNode::None);
         }
 
-        let condition_call = self.parse_expression();
-        let condition = ExpressionNode {
-            value: Expression::Literal(Literal::True),
-            span: self.current_token().span
-        };
-        let found_condition = false;
-        match (condition_call) {
+        let condition = match (self.parse_expression()) {
             ResultOptionExpressionNode::Err(err) {
                 return ResultOptionSwitchCaseNode::Err(err);
             },
             ResultOptionExpressionNode::Ok(option_condition) {
                 if (option_condition matches OptionExpressionNode::Some(expr)) {
-                    condition = expr;
-                    found_condition = true;
+                    lift expr;
+                } else {
+                    return ResultOptionSwitchCaseNode::Err(self.emit_error(
+                        &"Couldn't create expression while parsing switch case."
+                    ));
                 }
             }
-        }
-
-        if (!found_condition) {
-            return ResultOptionSwitchCaseNode::Err(self.emit_error(
-                &"Couldn't create expression while parsing switch case."
-            ));
-        }
+        };
 
         if (self.consume_must_be(&TokenCategory::ParenClose) matches ResultToken::Err(err)) {
             return ResultOptionSwitchCaseNode::Err(err);

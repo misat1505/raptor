@@ -32,26 +32,20 @@ extend Parser {
             return ResultOptionExtendBlock::Ok(OptionExtendBlock::None);
         }
 
-        let type_call = self.parse_type();
-        let type_node = TypeNode { value: Type::Void, span: self.current_token().span };
-        let found_type = false;
-        match (type_call) {
+        let type_node = match (self.parse_type()) {
             ResultOptionTypeNode::Err(err) {
                 return ResultOptionExtendBlock::Err(err);
             },
             ResultOptionTypeNode::Ok(option_type) {
                 if (option_type matches OptionTypeNode::Some(i)) {
-                    type_node = i;
-                    found_type = true;
+                    lift i;
+                } else {
+                    return ResultOptionExtendBlock::Err(self.emit_error(
+                        &"Couldn't create type while parsing extend block declaration."
+                    ));
                 }
             }
-        }
-
-        if (!found_type) {
-            return ResultOptionExtendBlock::Err(self.emit_error(
-                &"Couldn't create type while parsing extend block declaration."
-            ));
-        }
+        };
 
         let brace_open = self.consume_must_be(&TokenCategory::BraceOpen);
         if (brace_open matches ResultToken::Err(err)) {

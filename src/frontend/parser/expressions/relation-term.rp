@@ -9,29 +9,18 @@ import "./additive-term.rp";
 extend Parser {
     fn parse_relation_term(self): ResultOptionExpressionNode {
         # relation_term = additive_term, [ relation_operands, additive_term ];
-        let left_call = self.parse_additive_term();
-
-        let left_side = ExpressionNode {
-            value: Expression::Literal(Literal::True),
-            span: self.current_token().span
-        };
-        let found_left = false;
-
-        match (left_call) {
+        let left_side = match (self.parse_additive_term()) {
             ResultOptionExpressionNode::Err(err) {
                 return ResultOptionExpressionNode::Err(err);
             },
             ResultOptionExpressionNode::Ok(option_left) {
                 if (option_left matches OptionExpressionNode::Some(value)) {
-                    left_side = value;
-                    found_left = true;
+                    lift value;
+                } else {
+                    return ResultOptionExpressionNode::Ok(OptionExpressionNode::None);
                 }
             }
-        }
-
-        if (!found_left) {
-            return ResultOptionExpressionNode::Ok(OptionExpressionNode::None);
-        }
+        };
 
         let operator_token = self.current_token();
 
@@ -66,30 +55,20 @@ extend Parser {
             return ResultOptionExpressionNode::Err(ParserError.from_lexer(&err));
         }
 
-        let right_call = self.parse_additive_term();
-        let right_side = ExpressionNode {
-            value: Expression::Literal(Literal::True),
-            span: self.current_token().span
-        };
-        let found_right = false;
-
-        match (right_call) {
+        let right_side = match (self.parse_additive_term()) {
             ResultOptionExpressionNode::Err(err) {
                 return ResultOptionExpressionNode::Err(err);
             },
             ResultOptionExpressionNode::Ok(option_right) {
                 if (option_right matches OptionExpressionNode::Some(value)) {
-                    right_side = value;
-                    found_right = true;
+                    lift value;
+                } else {
+                    return ResultOptionExpressionNode::Err(self.emit_error(
+                        &"Couldn't create additive term while parsing relation term."
+                    ));
                 }
             }
-        }
-
-        if (!found_right) {
-            return ResultOptionExpressionNode::Err(self.emit_error(
-                &"Couldn't create additive term while parsing relation term."
-            ));
-        }
+        };
 
         let operands = BinaryExpression { left: left_side, right: right_side };
         let result_span = Span.new(&left_side.span.start, &right_side.span.end);

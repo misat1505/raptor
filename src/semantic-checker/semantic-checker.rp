@@ -275,15 +275,14 @@ struct SemanticChecker {
             Type::Unresolved(name) {
                 for (let i = 0; i < program.declared_types.size(); i += 1) {
                     let dt = program.declared_types[i].value;
-                    let n = "";
-                    match (dt) {
+                    let n = match (dt) {
                         DeclaredType::Struct(s) {
-                            n = s.identifier.value;
+                            lift s.identifier.value;
                         },
                         DeclaredType::Enum(e) {
-                            n = e.identifier.value;
+                            lift e.identifier.value;
                         }
-                    }
+                    };
                     if (n == name) {
                         self.push_definition(&span, &program.declared_types[i].span);
                         match (dt) {
@@ -310,15 +309,14 @@ struct SemanticChecker {
             Type::Unresolved(name) {
                 for (let i = 0; i < program.declared_types.size(); i += 1) {
                     let dt = program.declared_types[i].value;
-                    let n = "";
-                    match (dt) {
+                    let n = match (dt) {
                         DeclaredType::Struct(s) {
-                            n = s.identifier.value;
+                            lift s.identifier.value;
                         },
                         DeclaredType::Enum(e) {
-                            n = e.identifier.value;
+                            lift e.identifier.value;
                         }
-                    }
+                    };
                     if (n == name) {
                         self.push_definition(&span, &program.declared_types[i].span);
                         match (dt) {
@@ -1490,10 +1488,9 @@ struct SemanticChecker {
     }
 
     fn check_return(self, &Program program, &OptionExpressionNode opt_expr, &Span span): void {
-        let expected = Type::Void;
-        match (self.current_function) {
+        let expected = match (self.current_function) {
             OptionFunctionDeclaration::Some(fd) {
-                expected = fd.return_type.value;
+                lift fd.return_type.value;
             },
             OptionFunctionDeclaration::None {
                 self.push_error(
@@ -1505,7 +1502,7 @@ struct SemanticChecker {
                 );
                 return;
             }
-        }
+        };
 
         match (opt_expr) {
             OptionExpressionNode::None {
@@ -2932,12 +2929,11 @@ struct SemanticChecker {
         &CallType ct
     ): void {
         if (arguments.size() != parameters.size()) {
-            let call_type_text = "";
-            if (ct matches CallType::Function) {
-                call_type_text = "Function";
+            let call_type_text = if (ct matches CallType::Function) {
+                lift "Function";
             } else {
-                call_type_text = "Method";
-            }
+                lift "Method";
+            };
 
             self.push_error(
                 &SemanticCheckerError.at(

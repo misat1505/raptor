@@ -74,15 +74,14 @@ extend Parser {
                                 }
                             }
                         }
-                        let parameters: SignatureParameterNode[] = [];
-                        match (self.parse_signature_parameters()) {
+                        let parameters = match (self.parse_signature_parameters()) {
                             ResultSignatureParameterNodeVec::Err(err) {
                                 return ResultOptionMethodSignatureNode::Err(err);
                             },
                             ResultSignatureParameterNodeVec::Ok(parsed) {
-                                parameters = parsed;
+                                lift parsed;
                             }
-                        }
+                        };
                         if (has_comma_after_self && parameters.size() == 0) {
                             return ResultOptionMethodSignatureNode::Err(self.emit_error(
                                 &"Expected parameter after comma."

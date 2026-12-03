@@ -141,15 +141,14 @@ struct MacroExpanderError derives Debug {
 fn generic_error_stderr_message(&str message, &ErrorSeverity level, &Span span): str {
     let text = level.to_string() + ": " + message;
 
-    let filename = "";
-    match (span.start.filename) {
+    let filename = match (span.start.filename) {
         OptionStr::None {
             return text;
         },
         OptionStr::Some(t) {
-            filename = t;
+            lift t;
         }
-    }
+    };
 
     if (!exists_file(filename)) {
         return text;

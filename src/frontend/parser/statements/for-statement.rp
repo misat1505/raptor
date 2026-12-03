@@ -48,29 +48,20 @@ extend Parser {
             return ResultOptionStatementNode::Err(err);
         }
 
-        let condition_call = self.parse_expression();
-        let condition = ExpressionNode {
-            value: Expression::Literal(Literal::True),
-            span: self.current_token().span
-        };
-        let found_condition = false;
-        match (condition_call) {
+        let condition = match (self.parse_expression()) {
             ResultOptionExpressionNode::Err(err) {
                 return ResultOptionStatementNode::Err(err);
             },
             ResultOptionExpressionNode::Ok(option_condition) {
                 if (option_condition matches OptionExpressionNode::Some(expr)) {
-                    condition = expr;
-                    found_condition = true;
+                    lift expr;
+                } else {
+                    return ResultOptionStatementNode::Err(self.emit_error(
+                        &"Couldn't create expression while parsing for statement."
+                    ));
                 }
             }
-        }
-
-        if (!found_condition) {
-            return ResultOptionStatementNode::Err(self.emit_error(
-                &"Couldn't create expression while parsing for statement."
-            ));
-        }
+        };
 
         if (self.consume_must_be(&TokenCategory::Semicolon) matches ResultToken::Err(err)) {
             return ResultOptionStatementNode::Err(err);

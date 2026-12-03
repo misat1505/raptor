@@ -1,126 +1,149 @@
-# Compiler
+# Compiler driver and backend
 
-Raptor compiles programs to native code through **LLVM 18**.
-
-The compiler implementation lives entirely under **`src/`** as Raptor sources (entry point `src/raptor.rp`). It is bootstrapped from checked-in IR in `bootstrap/raptor.ll`. There is no separate Rust compiler pipeline on `master`.
-
-## libc-only runtime
-
-| Stage                                 | Dependency                                                                                                       |
-| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| **Running `bootstrap/raptor`**        | **libc** only (native executable)                                                                                |
-| **Running a program built by Raptor** | **libc** only by default; extra libs only if you pass `--link`                                                   |
-| **Compiling** (driver side)           | Needs `llc` / `clang` (and optionally `opt`) installed — these are host tools, not linked into the output binary |
-
-IR declares libc symbols explicitly (`src/backend/llvm/libc-decls.rp`): `malloc`, `free`, `realloc`, `printf`, file and socket APIs, and so on. The ARC runtime is a thin layer over those allocators.
-
-## Responsibilities
-
-The compiler:
-
-1. receives a checked (or `--unsafe`) AST after lexing, parsing, import resolution, and macro expansion;
-2. lowers the program to **textual** LLVM IR;
-3. writes IR under `build/`;
-4. invokes `llc` (object file) and `clang` (link), optionally `opt` when `-O1`/`-O2`/`-O3` is set;
-5. optionally runs the resulting executable (`--run`).
-
-## Pipeline
+The compiler is written in Raptor (`src/`, entry point `src/raptor.rp`) and is
+bootstrapped from the LLVM IR checked in at `bootstrap/raptor.ll`.
 
 ![](./diagram/compiler_pipeline.png)
 
+## Pipeline
+
+| Stage            | Source                    | Document                                 |
+| ---------------- | ------------------------- | ---------------------------------------- |
+| Lexer            | `src/frontend/lexer/`     | [lexer.md](lexer.md)                     |
+| Parser           | `src/frontend/parser/`    | [parser.md](parser.md)                   |
+| Import resolver  | `src/import-resolver/`    | [modules.md](modules.md)                 |
+| Macro expander   | `src/macro-expander/`     | [macros.md](macros.md)                   |
+| Semantic checker | `src/semantic-checker/`   | [semantic-checker.md](semantic-checker.md) |
+| Name mangler     | `src/name-mangler/`       | below                                    |
+| LLVM IR codegen  | `src/backend/llvm/`       | below                                    |
+| `opt`, `llc`, `clang` | host tools           |                                          |
+
+## Command line
+
 ```text
-Lexer → Parser → Import resolver → Macro expander → Semantic checker → LLVM IR → llc → clang → executable
+raptor [OPTIONS] <FILE>
 ```
+
+| Option                         | Meaning                                                  |
+| ------------------------------ | -------------------------------------------------------- |
+| `-h`, `--help`                 | Help                                                     |
+| `-v`, `--verbose`              | Time of each phase and the commands being run            |
+| `--run`                        | Run the program after building; its exit code is returned |
+| `-o <FILE>`                    | Executable path (default `build/<name>`)                 |
+| `--link <ARG>`                 | Extra argument for the linker; repeatable (`--link -lm`) |
+| `--static`                     | Link with `-static`                                      |
+| `-O0` `-O1` `-O2` `-O3`        | Optimisation level; without it `opt` is not run          |
+| `--overflow ignore\|warn\|error` | Integer overflow policy, default `ignore`              |
+| `--memory arc\|leak`           | Memory management, default `arc`                         |
+| `--memory=<MODE>`              | Same as `--memory <MODE>`                                |
+| `--arc`, `--leak`              | Shortcuts for the above                                  |
+| `--unsafe`                     | Skip the semantic checker (currently broken)             |
+| `--dump`                       | Compiler debugging: write the AST to `./src/ast.rp`      |
+
+## Tools and output
+
+The driver runs exactly these names, which must be on `PATH`:
+
+```text
+llc-18      always
+clang-18    always (as the linker, with -no-pie)
+opt-18      only with -O0 … -O3
+```
+
+(`bootstrap/bootstrap.sh` also accepts unversioned `llc` and `clang`; the
+compiler itself does not.)
+
+Output goes to `build/` **under the current directory**:
+
+```text
+build/<name>.ll       final IR
+build/<name>.raw.ll   unoptimised IR, with an -O option
+build/<name>.o
+build/<name>          executable
+```
+
+The generated IR targets `x86_64-unknown-linux-gnu`.
+
+## Name mangler
+
+Code generation knows only free functions, so after checking, the mangler turns
+every method into one:
+
+| Source                  | Becomes                                         |
+| ----------------------- | ----------------------------------------------- |
+| `p.area()` on `Point`   | `Point__area__mangled(&p)`                      |
+| `Point.new()`           | `Point__new__mangled()`                         |
+| methods on `i64[]`      | `i64_vector__<method>__mangled`                 |
+| `v.push/size/ext`       | `vector_push` / `vector_size` / `vector_extend` |
+| `s.size()`              | `str_len`                                       |
 
 ## Backend layout
 
-Sources under `src/backend/llvm/`:
+| File                              | Role                                             |
+| --------------------------------- | ------------------------------------------------ |
+| `llvm-mod.rp`, `compiler.rp`      | Module assembly and `main`                       |
+| `compiler-core.rp`                | Codegen state, locals, strings, diagnostics      |
+| `expressions.rp`                  | Expressions, casts, built-in functions, calls    |
+| `statements.rp`                   | Statements, `match`, `lift`                      |
+| `functions.rp`                    | Function definitions and `extern` declarations   |
+| `types-ir.rp`                     | Raptor type to LLVM type                         |
+| `ir-builder.rp`                   | Textual IR buffer and runtime functions          |
+| `arc.rp`                          | Drop and copy functions                          |
+| `libc-decls.rp`                   | libc `declare` lines and overflow intrinsics     |
 
-| File / area                                         | Role                                       |
-| --------------------------------------------------- | ------------------------------------------ |
-| `ir-builder.rp`                                     | Textual IR buffer helpers                  |
-| `libc-decls.rp`                                     | `declare` lines for libc / runtime         |
-| `types-ir.rp`                                       | Type lowering                              |
-| `expressions.rp` / `statements.rp` / `functions.rp` | AST → IR                                   |
-| `arc.rp`                                            | Retain/release helpers when `--memory arc` |
-| `compiler.rp` / `compiler-core.rp`                  | Orchestration                              |
+IR is emitted as text; the compiler does not link against the LLVM libraries.
+
+## Module shape
+
+- libc declarations, the runtime helpers (`rt_*`), user `extern`s;
+- one LLVM function per Raptor function, using its own name (`main` becomes
+  `raptor_main`);
+- `@main`, containing the program's top-level statements;
+- per-type `drop.*` and `copy.*` functions.
+
+## Type lowering
+
+| Raptor                     | LLVM     |
+| -------------------------- | -------- |
+| `bool`                     | `i1`     |
+| `i8`/`u8` … `i64`/`u64`    | `i8` … `i64` |
+| `f64`                      | `double` |
+| `char`                     | `i32`    |
+| `str`, vectors, structs, enums | `ptr` |
+
+Heap layouts are in [memory-management.md](memory-management.md).
+
+## Notes on lowering
+
+- **Locals** are `alloca`s emitted in the function's entry section, so a loop does
+  not grow the stack.
+- **`&` on a number** passes the address of the variable. Other types are already
+  pointers.
+- **`&&` / `||`** branch and join with a `phi`.
+- **`match`** loads the tag and compares it arm by arm.
+- **`lift`** stores into a result slot, releases what the branch owns and jumps to
+  the end of the expression.
+- **Index operations** are bounds-checked; the error text, including the source
+  line, is embedded in the executable.
+
+## Overflow checks
+
+With `warn` or `error`, addition, subtraction, multiplication, negation and
+narrowing integer casts are checked. `warn` prints and continues with the wrapped
+value; `error` prints and exits with status 1. Division and remainder are never
+checked.
 
 ## LLVM version
 
-Default tool version is **18**:
-
-```text
-llc-18 / llc
-clang-18 / clang
-opt-18 / opt   (when an -O level is requested)
-```
-
-## Output files
-
-Default directory:
-
-```text
-build/
-```
-
-Typical artifacts for `basic.rp`:
-
-```text
-build/basic.ll
-build/basic.o
-build/basic          # executable (libc-linked)
-```
-
-Override the executable path with `-o`.
-
-## Optimization
-
-```text
--O0    No optimization (default)
--O1    Basic
--O2    Default optimization pipeline
--O3    Aggressive
-```
-
-Applied via `opt` before `llc` when requested.
-
-## Memory mode
-
-```text
---memory arc    Reference counting (default)
---memory leak   malloc only; nothing freed
-```
-
-See [memory-management.md](memory-management.md).
-
-## Integer overflow
-
-```text
---overflow ignore   (default)
---overflow warn
---overflow error
-```
-
-Non-`ignore` policies use LLVM overflow intrinsics for checked arithmetic.
-
-## Compile and run
-
-```bash
-./bootstrap/raptor examples/basic.rp
-./bootstrap/raptor --run examples/basic.rp
-./bootstrap/raptor -o ./build/basic -O2 --run examples/basic.rp
-```
-
-`--run` compiles, links, then executes. The process image still only needs **libc** at runtime.
+Version 18.
 
 ## External libraries
 
 ```bash
-./bootstrap/raptor --link /path/to/libfoo.a myprog.rp
+./bootstrap/raptor --link path/to/libraylib.a --link -lX11 --link -lm examples/snake.rp
 ```
 
-`extern fn` declarations in source describe the C ABI; `--link` supplies the objects at link time.
+See [Calling C](language.md#calling-c). Raylib is not part of this repository.
 
-## Networking
-
-TCP helpers (`tcp_listen`, `tcp_accept`, `tcp_connect`, `tcp_read`, `tcp_write`, …) lower to libc socket calls (`socket`, `bind`, `listen`, `accept`, `connect`, `recv`, `send`, `close`, …).
+By default the compiler and the programs it builds need only libc. `--link` adds
+whatever you name.

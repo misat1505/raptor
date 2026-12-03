@@ -161,11 +161,9 @@ send a `RESET` to the server, restarting the round for both players.
   simply skips updating its world state for that frame and tries again next
   frame - there's no backoff, retry limit, or user-facing error state.
 
-- **No bounds-checked, safe string indexing at the LLVM level.** Reading a
-  character out of range of a `str` (e.g. a malformed protocol message) is
-  undefined behavior in compiled code rather than a caught runtime error,
-  unlike the tree-walking interpreter, which does bounds-check. The
-  hand-written protocol parser assumes well-formed messages.
+- **The protocol parser assumes well-formed messages.** Reading outside a
+  `str` stops the program with an "Index out of bounds." error, so a malformed
+  message ends the process instead of being rejected.
 
 ## Possible next steps
 

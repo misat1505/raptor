@@ -96,6 +96,17 @@ extend Parser {
             }
         }
 
+        match (self.parse_lift_statement()) {
+            ResultOptionStatementNode::Err(err) {
+                return ResultOptionStatementNode::Err(err);
+            },
+            ResultOptionStatementNode::Ok(option_statement) {
+                if (option_statement matches OptionStatementNode::Some) {
+                    return ResultOptionStatementNode::Ok(option_statement);
+                }
+            }
+        }
+
         match (self.parse_let_variable_declaration()) {
             ResultOptionStatementNode::Err(err) {
                 return ResultOptionStatementNode::Err(err);
@@ -227,15 +238,14 @@ extend Parser {
         }
 
         for (let i = 0; i < declared_types.size(); i += 1) {
-            let declared_name = "";
-            match (declared_types[i].value) {
+            let declared_name = match (declared_types[i].value) {
                 DeclaredType::Struct(struct_declaration) {
-                    declared_name = struct_declaration.identifier.value;
+                    lift struct_declaration.identifier.value;
                 },
                 DeclaredType::Enum(enum_declaration) {
-                    declared_name = enum_declaration.identifier.value;
+                    lift enum_declaration.identifier.value;
                 }
-            }
+            };
 
             if (declared_name == name) {
                 return ResultUnit::Err(ParserError.new(

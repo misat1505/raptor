@@ -348,7 +348,8 @@ enum Expression derives Debug, Clone {
     Variable(str),
     FunctionCall(FunctionCallExpression),
     StructLiteral(StructLiteralNode),
-    EnumLiteral(EnumLiteralExpression)
+    EnumLiteral(EnumLiteralExpression),
+    Lifting(StatementNode)
 };
 
 struct ExpressionNode derives Debug, Clone {
@@ -490,7 +491,8 @@ enum Statement derives Debug, Clone {
     Continue,
     Import(IdentifierNode),
     Match(MatchStatement),
-    Expression(ExpressionNode)
+    Expression(ExpressionNode),
+    Lift(ExpressionNode)
 };
 
 struct StatementNode derives Debug, Clone {

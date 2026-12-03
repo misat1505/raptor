@@ -23,6 +23,7 @@ import "./statements/declaration.rp";
 import "./statements/return-statement.rp";
 import "./statements/break-statement.rp";
 import "./statements/continue-statement.rp";
+import "./statements/lift-statement.rp";
 import "./statements/import-declaration.rp";
 import "./statements/match-statement.rp";
 import "./statements/switch-statement.rp";

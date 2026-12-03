@@ -12,7 +12,7 @@ Editor ──LSP──► raptor-lsp (Rust, tower-lsp)
               lsp-backend (Raptor, tools/lsp/backend)
                     │
                     └── lex → parse → import → macro → semantic
-                        → { ok, diagnostics, hovers, definitions }
+                        → { ok, diagnostics, definitions, hovers }
 ```
 
 - **`raptor-lsp`**: speaks LSP; owns document buffers; publishes diagnostics; answers hover / definition / completion.
@@ -35,6 +35,23 @@ Using the bootstrapped compiler:
 ```bash
 ./bootstrap/raptor tools/lsp/backend/lsp-backend.rp -o ./build/lsp-backend
 ```
+
+### Backend command line
+
+```text
+lsp-backend [OPTIONS] <FILE>
+```
+
+| Option                    | Meaning                                                      |
+| ------------------------- | ------------------------------------------------------------ |
+| `-o`, `--out <FILE>`      | Also write the JSON to a file                                |
+| `--no-stdout`             | Do not print the JSON (requires `--out`)                     |
+| `--as <PATH>`             | Analyse `FILE` as if it were at `PATH`                       |
+| `--overlay <PATH> <FILE>` | Use `FILE` as the content of `PATH` (unsaved buffers)        |
+| `--focus <PATH>`          | Hovers and definitions for this file only                    |
+| `--unsafe`                | Skip the semantic checker                                    |
+
+Exit status 0 means a JSON payload was produced.
 
 ## Configuration
 
@@ -59,6 +76,10 @@ Set `RAPTOR_LSP_BACKEND` in the environment inherited by the server process.
 
 ## JSON payload (backend → host)
 
+The payload is compact because it can reach several megabytes. File names are
+stored once in `files`; hovers and definitions are flat arrays that refer to
+them by index.
+
 ```json
 {
   "ok": true,
@@ -78,10 +99,19 @@ Set `RAPTOR_LSP_BACKEND` in the environment inherited by the server process.
       }
     }
   ],
-  "definitions": [{ "use": { "…": "…" }, "def": { "…": "…" } }],
-  "hovers": [{ "span": { "…": "…" }, "contents": "```raptor\n…" }]
+  "definitions": [[0, 1, 20, 1, 21, 19, 20, 0, 1, 5, 1, 6, 4, 5]],
+  "hovers": [[0, 1, 5, 1, 6, 4, 5, "```raptor\ni64 x\n```"]],
+  "files": ["main.rp"]
 }
 ```
+
+A span in the arrays is seven numbers: file index, start line, start column, end
+line, end column, start offset, end offset.
+
+| Array         | Entry                              |
+| ------------- | ---------------------------------- |
+| `hovers`      | span, then the Markdown contents   |
+| `definitions` | span of the use, span of the target |
 
 ## Capabilities
 

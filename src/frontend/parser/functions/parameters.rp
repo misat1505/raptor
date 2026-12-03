@@ -81,24 +81,18 @@ extend Parser {
             }
         }
 
-        let type_call = self.parse_type();
-        let parameter_type = TypeNode { value: Type::Void, span: self.current_token().span };
-        let found_type = false;
-        match (type_call) {
+        let parameter_type = match (self.parse_type()) {
             ResultOptionTypeNode::Err(err) {
                 return ResultOptionParameterNode::Err(err);
             },
             ResultOptionTypeNode::Ok(option_type) {
                 if (option_type matches OptionTypeNode::Some(t)) {
-                    parameter_type = t;
-                    found_type = true;
+                    lift t;
+                } else {
+                    return ResultOptionParameterNode::Ok(OptionParameterNode::None);
                 }
             }
-        }
-
-        if (!found_type) {
-            return ResultOptionParameterNode::Ok(OptionParameterNode::None);
-        }
+        };
 
         match (self.parse_identifier()) {
             ResultOptionIdentifierNode::Err(err) {

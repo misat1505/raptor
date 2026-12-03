@@ -1,0 +1,21 @@
+let acc = "";
+for (let i = 0; i < 6; i += 1) {
+    acc = if (i % 2 == 0) { lift acc + "e"; } else { lift acc + "o"; };
+}
+println(acc);
+
+let total = 0;
+let i = 0;
+while (i < 5) {
+    let step = if (i % 2 == 0) { lift i; } else { lift 10; };
+    total += step;
+    i += 1;
+}
+println(total as str);
+
+let words: str[] = [];
+for (let n = 0; n < 4; n += 1) {
+    let w = if (n < 2) { lift "low" + n as str; } else { lift "high" + n as str; };
+    words.push(w);
+}
+println(words[0] + " " + words[1] + " " + words[2] + " " + words[3]);

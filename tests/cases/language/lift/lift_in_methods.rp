@@ -1,0 +1,40 @@
+enum Level {
+    Low,
+    High(i64)
+};
+
+struct Sensor {
+    i64 reading
+};
+
+extend Sensor {
+    fn describe(self): str {
+        let text = if (self.reading > 10) {
+            lift "hot";
+        } else {
+            lift "cold";
+        };
+        return text;
+    }
+};
+
+extend Level {
+    fn label(self): str {
+        let text = match (self) {
+            Level::Low {
+                lift "low";
+            },
+            Level::High(n) {
+                lift "high-" + n as str;
+            }
+        };
+        return text;
+    }
+};
+
+let s = Sensor { reading: 20 };
+println(s.describe());
+let low = Level::Low;
+let high = Level::High(3);
+println(low.label());
+println(high.label());

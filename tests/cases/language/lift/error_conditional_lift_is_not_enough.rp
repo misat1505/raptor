@@ -1,0 +1,8 @@
+let n = 3;
+let x = if (n > 0) {
+    if (n > 5) {
+        lift 1;
+    }
+} else {
+    lift 2;
+};

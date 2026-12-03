@@ -547,12 +547,11 @@ fn analyze_and_emit(&LspCli opts): void {
         return;
     }
 
-    let source = "";
-    if (entry_overlay >= 0) {
-        source = read_file(opts.overlay_files[entry_overlay]);
+    let source = if (entry_overlay >= 0) {
+        lift read_file(opts.overlay_files[entry_overlay]);
     } else {
-        source = read_file(opts.path);
-    }
+        lift read_file(opts.path);
+    };
     let lexer_options = default_lexer_options();
 
     match (parse_source(source, logical_path(&opts), lexer_options, opts.focus)) {

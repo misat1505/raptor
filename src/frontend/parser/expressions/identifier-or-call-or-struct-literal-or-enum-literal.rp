@@ -61,26 +61,20 @@ extend Parser {
             return ResultExpressionNode::Err(err);
         }
 
-        let variant_name_call = self.parse_identifier();
-        let variant_name = IdentifierNode { value: "", span: self.current_token().span };
-        let found_variant_name = false;
-        match (variant_name_call) {
+        let variant_name = match (self.parse_identifier()) {
             ResultOptionIdentifierNode::Err(err) {
                 return ResultExpressionNode::Err(err);
             },
             ResultOptionIdentifierNode::Ok(option_variant_name) {
                 if (option_variant_name matches OptionIdentifierNode::Some(name)) {
-                    variant_name = name;
-                    found_variant_name = true;
+                    lift name;
+                } else {
+                    return ResultExpressionNode::Err(self.emit_error(
+                        &"Expected an identifier after '::'."
+                    ));
                 }
             }
-        }
-
-        if (!found_variant_name) {
-            return ResultExpressionNode::Err(self.emit_error(
-                &"Expected an identifier after '::'."
-            ));
-        }
+        };
 
         let variant_value = OptionExpressionNode::None;
         let end_position = variant_name.span.end;
@@ -144,15 +138,14 @@ extend Parser {
             },
             ResultOptionToken::Ok(option_paren) {
                 if (option_paren matches OptionToken::Some) {
-                    let arguments: ArgumentNode[] = [];
-                    match (self.parse_arguments()) {
+                    let arguments = match (self.parse_arguments()) {
                         ResultArgumentNodeVec::Err(err) {
                             return ResultOptionExpressionNode::Err(err);
                         },
                         ResultArgumentNodeVec::Ok(parsed_arguments) {
-                            arguments = parsed_arguments;
+                            lift parsed_arguments;
                         }
-                    }
+                    };
 
                     match (self.consume_must_be(&TokenCategory::ParenClose)) {
                         ResultToken::Err(err) {
@@ -306,15 +299,14 @@ extend Parser {
             return ResultExpressionNode::Err(err);
         }
 
-        let fields: StructLiteralFieldNode[] = [];
-        match (self.parse_struct_literal_fields()) {
+        let fields = match (self.parse_struct_literal_fields()) {
             ResultStructLiteralFieldNodeVec::Err(err) {
                 return ResultExpressionNode::Err(err);
             },
             ResultStructLiteralFieldNodeVec::Ok(parsed_fields) {
-                fields = parsed_fields;
+                lift parsed_fields;
             }
-        }
+        };
 
         match (self.consume_must_be(&TokenCategory::BraceClose)) {
             ResultToken::Err(err) {

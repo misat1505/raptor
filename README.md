@@ -1,196 +1,139 @@
 # Raptor
 
 Raptor is a **statically typed, compiled, self-hosted** programming language.
-The compiler is written in Raptor itself and lowers programs to native code through **LLVM 18**.
+The compiler is written in Raptor and produces native executables through
+**LLVM 18**.
 
-The language supports mutable variables, block scoping, functions, references, structs, enums with payloads, pattern matching, multidimensional vectors, type conversions, structured control flow, macros, TCP networking, and linking against external C libraries (e.g. Raylib).
+It has structs, enums with payloads, exhaustive pattern matching, `match` / `if`
+as values, methods, `extend` blocks, interfaces, derive macros, growable vectors,
+automatic reference counting, C interop and TCP sockets.
 
-## Runtime dependency: libc only
-
-Both of the following link **only against the C standard library**:
-
-| Artifact                        | What it is                                     | Runtime deps                                         |
-| ------------------------------- | ---------------------------------------------- | ---------------------------------------------------- |
-| **`bootstrap/raptor`**          | The Raptor compiler itself (self-hosted)       | **libc** (+ system linker/loader)                    |
-| **Programs compiled by Raptor** | Native executables produced from `.rp` sources | **libc** (plus any libraries you pass with `--link`) |
-
-Codegen talks to the OS through explicit `libc` declarations (`malloc`, `printf`, sockets, file I/O, …). Optional third-party libraries are only pulled in when you request them at link time.
-
-Build-time tools (`llc`, `clang`, optionally `opt`) are required to **compile**, not to **run**, finished executables.
-
-## What ships in this repo
-
-| Component                                                | Role                                                                                                   |
-| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| **Self-hosted compiler** (`src/`, entry `src/raptor.rp`) | Full pipeline: lexer → parser → imports → macros → semantic checker → LLVM IR → object → executable    |
-| **Bootstrap** (`bootstrap/`)                             | Checked-in `raptor.ll` + script that links `bootstrap/raptor`                                          |
-| **LSP** (`tools/lsp/`)                                   | Thin Rust `tower-lsp` server; analysis is done by a Raptor `lsp-backend` subprocess (JSON over stdout) |
-| **Rapwash** (`tools/rapwash/`)                           | Source **formatter** for `.rp` files (layout / pretty-print)                                           |
-| **Stdlib** (`stdlib/`)                                   | Standard library sources imported by programs                                                          |
-| **Examples** (`examples/`)                               | Sample programs (including TCP and Raylib)                                                             |
-| **Tests** (`tests/`)                                     | End-to-end suite driven by `tests/test_runner.py`                                                      |
-| **Plugins** (`plugins/`)                                 | Editor integrations                                                                                    |
-
-## Table of contents
-
-- [Language pipeline](#language-pipeline)
-- [Quick start](#quick-start)
-- [CLI options](#cli-options)
-- [Example program](#example-program)
-- [Language overview](#language-overview)
-- [Documentation](#documentation)
-- [Testing](#testing)
-- [LSP](#lsp)
-- [LLVM](#llvm)
-- [Repository layout](#repository-layout)
-
-## Language pipeline
-
-![](./docs/diagram/compiler_pipeline.png)
-
-## Quick start
-
-### Requirements
-
-- Linux (WSL is fine)
-- **LLVM 18** tools on `PATH`: `llc-18` / `llc`, `clang-18` / `clang` (and `opt-18` when using `-O1`/`-O2`/`-O3`)
-- A working system **libc** and linker (normally provided with `clang`)
-
-### Bootstrap the compiler
-
-```bash
-chmod +x ./bootstrap/bootstrap.sh
-./bootstrap/bootstrap.sh
-# produces ./bootstrap/raptor
-```
-
-### Compile a program
-
-```bash
-./bootstrap/raptor examples/basic.rp
-./bootstrap/raptor --run examples/basic.rp
-./bootstrap/raptor -o ./build/hello -O2 --run examples/basic.rp
-```
-
-Artifacts land under `build/` by default (IR, object, executable). The resulting executable depends only on **libc** (unless you pass extra `--link` objects/libs).
-
-### Rebuild the compiler from sources
-
-After editing anything under `src/`:
-
-```bash
-./bootstrap/raptor ./src/raptor.rp -o ./build/raptor
-# promote IR / binary as described in bootstrap/README.md
-```
-
-## CLI options
-
-```text
-./bootstrap/raptor [OPTIONS] <file.rp>
-
-  -v, --verbose          Phase timings
-  --unsafe               Skip semantic checker
-  --run                  Compile, link, then execute
-  -o <FILE>              Output executable path
-  --link <OBJ>           Extra object/library to link (repeatable)
-  -O0 | -O1 | -O2 | -O3  Optimization level (default -O0)
-  --memory arc|leak      ARC (default) or leak-everything mode
-  --overflow ignore|warn|error
-  --dump                 Dump AST (debug)
-  --arc / --leak         Shortcuts for --memory
-```
-
-## Example program
+## A taste
 
 ```raptor
-fn main(): void {
-    println("Hello, Raptor");
+interface Area {
+    fn area(self): f64
+};
+
+struct Rect implements Area {
+    f64 w,
+    f64 h
+
+    fn area(self): f64 {
+        return self.w * self.h;
+    }
+};
+
+enum Shape {
+    Rectangle(Rect),
+    Circle(f64)
+};
+
+let shapes = [Shape::Rectangle(Rect { w: 2.0, h: 3.0 }), Shape::Circle(1.0)];
+
+for (let i = 0; i < shapes.size(); i += 1) {
+    let area = match (shapes[i]) {
+        Shape::Rectangle(rect) {
+            lift rect.area();
+        },
+        Shape::Circle(r) {
+            lift 3.14159 * r * r;
+        }
+    };
+    println("area: " + area as str);
 }
 ```
 
+## Quick start
+
+You need x86-64 Linux (WSL is fine) and the LLVM 18 tools `llc-18`, `clang-18`
+and, for optimised builds, `opt-18`.
+
 ```bash
+bash ./bootstrap/bootstrap.sh          # builds ./bootstrap/raptor
+
+echo 'println("Hello, Raptor");' > hello.rp
 ./bootstrap/raptor --run hello.rp
 ```
 
-## Language overview
+Top-level statements are the program's entry point. A `main` function is not
+called automatically.
 
-| Area             | Support                                                                                                                       |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| Types            | `void`, `bool`, `char`, `str`, integers (`i8`…`i64`, `u8`…`u64`), `f64`, vectors `T[]`, structs, enums with optional payloads |
-| Functions        | Nested scopes, pass-by-value / pass-by-reference (`&T`)                                                                       |
-| Control flow     | `if` / `else`, `while`, `for`, `switch`, `match`, `break`, `continue`, `return`                                               |
-| Modules          | `import "path.rp"`                                                                                                            |
-| Interop          | `extern fn` declarations; link with `--link`                                                                                  |
-| Macros / derives | `derives Debug`, `Json`, `Clone` (and related expansion)                                                                      |
-| Networking       | std helpers such as `tcp_listen`, `tcp_accept`, `tcp_connect`, `tcp_read`, `tcp_write`, …                                     |
+```bash
+./bootstrap/raptor examples/primes.rp                 # build ./build/primes
+./bootstrap/raptor --run -O3 examples/primes.rp       # build, optimise, run
+./bootstrap/raptor -o ./build/p --overflow error examples/primes.rp
+```
 
-Full grammar: [docs/grammar.md](docs/grammar.md).
+All options are listed in [docs/compiler.md](docs/compiler.md#command-line).
 
 ## Documentation
 
-| Topic                    | Document                                               |
-| ------------------------ | ------------------------------------------------------ |
-| Grammar                  | [docs/grammar.md](docs/grammar.md)                     |
-| Lexer                    | [docs/lexer.md](docs/lexer.md)                         |
-| Parser                   | [docs/parser.md](docs/parser.md)                       |
-| Semantic checker         | [docs/semantic-checker.md](docs/semantic-checker.md)   |
-| Compiler / LLVM pipeline | [docs/compiler.md](docs/compiler.md)                   |
-| Memory management        | [docs/memory-management.md](docs/memory-management.md) |
-| Bootstrap                | [bootstrap/README.md](bootstrap/README.md)             |
-| LSP                      | [tools/lsp/README.md](tools/lsp/README.md)             |
+**Using the language**
 
-## Testing
+| Document                                       | Contents                              |
+| ---------------------------------------------- | ------------------------------------- |
+| [Language guide](docs/language.md)             | Everything about writing Raptor       |
+| [Standard library](docs/standard-library.md)   | Built-in functions and `stdlib/`      |
+| [Modules](docs/modules.md)                     | `import`                              |
+| [Derive macros](docs/macros.md)                | `Debug`, `Json`, `Clone`              |
+| [Known limitations](docs/limitations.md)       | Current bugs and gaps                 |
 
-CI bootstraps the compiler and runs the ARC test suite:
+**Compiler internals**
 
-```bash
-./bootstrap/bootstrap.sh
-python3 ./tests/test_runner.py run \
-  --compiler ./bootstrap/raptor \
-  --memory arc
-```
+| Document                                       | Contents                              |
+| ---------------------------------------------- | ------------------------------------- |
+| [Compiler and backend](docs/compiler.md)       | Pipeline, options, code generation    |
+| [Grammar](docs/grammar.md)                     | EBNF                                  |
+| [Lexer](docs/lexer.md)                         | Tokens and positions                  |
+| [Parser](docs/parser.md)                       | AST and desugaring                    |
+| [Semantic checker](docs/semantic-checker.md)   | What is verified                      |
+| [Memory management](docs/memory-management.md) | ARC and object layouts                |
+| [Development](docs/development.md)             | Rebuilding, testing, CI               |
 
-## LSP
-
-Editor support lives under `tools/lsp/`:
-
-- **`raptor-lsp`** - Rust process speaking LSP (`tower-lsp`)
-- **`lsp-backend`** - Raptor program that runs the frontend through the semantic checker and prints JSON (diagnostics, hovers, definitions)
-
-See [tools/lsp/README.md](tools/lsp/README.md). VS Code: set `raptor.serverPath` to the `raptor-lsp` binary and `RAPTOR_LSP_BACKEND` to the backend executable.
-
-## LLVM
-
-Native codegen targets **LLVM 18**. Tools must be available as `*-18` or unversioned fallbacks. LLVM is a **compile-time** dependency of the driver; linked programs do not embed LLVM.
+![](./docs/diagram/compiler_pipeline.png)
 
 ## Repository layout
 
 ```text
-bootstrap/     Checked-in IR + bootstrap.sh → bootstrap/raptor
-src/           Compiler written in Raptor (*.rp)
-  raptor.rp    Driver / CLI entry
-  frontend/    Lexer, parser, AST
+bootstrap/       Checked-in compiler IR and bootstrap.sh
+src/             The compiler, in Raptor
+  raptor.rp        Driver and command line
+  frontend/        Lexer, parser, AST
+  import-resolver/
+  macro-expander/
   semantic-checker/
+  std-functions/   Signatures of built-in functions
+  name-mangler/
   backend/llvm/
-  …
-stdlib/        Standard library
-tests/         End-to-end tests + test_runner.py
-tools/lsp/     Language server (Rust host + Raptor backend)
-tools/rapwash/ Formatting / doc utilities
-examples/      Example programs
-docs/          Documentation
-plugins/vscode/ VS Code extension
+  common/          Spans, positions, errors
+stdlib/          String and vector libraries
+examples/        Sample programs
+tests/           End-to-end tests and the runner
+tools/lsp/       Language server
+tools/rapwash/   Source formatter
+plugins/vscode/  VS Code extension
+scripts/         Rebuild, test and stability scripts
+docs/            Documentation
 ```
 
-## Errors and diagnostics
+## Examples
 
-```text
-error: <message>
-  --> <file>:<line>:<column>
-```
+| Path                                                       | Shows                           |
+| ---------------------------------------------------------- | ------------------------------- |
+| [`examples/methods.rp`](examples/methods.rp)               | Methods and derives             |
+| [`examples/maze-solver.rp`](examples/maze-solver.rp)       | Vectors and algorithms          |
+| [`examples/projects/xml-to-json`](examples/projects/xml-to-json) | A multi-file program      |
+| [`examples/tcp-server.rp`](examples/tcp-server.rp)         | A small HTTP server             |
+| [`examples/raylib.rp`](examples/raylib.rp)                 | C interop (needs Raylib)        |
+| [`examples/snake-multiplayer`](examples/snake-multiplayer/docs.md) | Networking and graphics (needs Raylib) |
 
-Stages: lexer, parser, import resolver, macro expander, semantic checker, and the LLVM / link steps.
+## Runtime dependencies
+
+The compiler and the programs it builds link only against **libc**, plus whatever
+you add with `--link`. LLVM and Clang are needed to build programs, not to run
+them.
 
 ## License
 
-Apache License 2.0 - see [LICENSE](LICENSE).
+Apache License 2.0, see [LICENSE](LICENSE).

@@ -32,40 +32,33 @@ extend Parser {
             return ResultOptionExternFunctionDeclarationNode::Err(err);
         }
 
-        let identifier_call = self.parse_identifier();
-        let identifier = IdentifierNode { value: "", span: self.current_token().span };
-        let found_identifier = false;
-        match (identifier_call) {
+        let identifier = match (self.parse_identifier()) {
             ResultOptionIdentifierNode::Err(err) {
                 return ResultOptionExternFunctionDeclarationNode::Err(err);
             },
             ResultOptionIdentifierNode::Ok(option_identifier) {
                 if (option_identifier matches OptionIdentifierNode::Some(i)) {
-                    identifier = i;
-                    found_identifier = true;
+                    lift i;
+                } else {
+                    return ResultOptionExternFunctionDeclarationNode::Err(self.emit_error(
+                        &"Couldn't create identifier while parsing extern function declaration."
+                    ));
                 }
             }
-        }
-
-        if (!found_identifier) {
-            return ResultOptionExternFunctionDeclarationNode::Err(self.emit_error(
-                &"Couldn't create identifier while parsing extern function declaration."
-            ));
-        }
+        };
 
         if (self.consume_must_be(&TokenCategory::ParenOpen) matches ResultToken::Err(err)) {
             return ResultOptionExternFunctionDeclarationNode::Err(err);
         }
 
-        let parameters: ParameterNode[] = [];
-        match (self.parse_parameters()) {
+        let parameters = match (self.parse_parameters()) {
             ResultParameterNodeVec::Err(err) {
                 return ResultOptionExternFunctionDeclarationNode::Err(err);
             },
             ResultParameterNodeVec::Ok(parsed) {
-                parameters = parsed;
+                lift parsed;
             }
-        }
+        };
 
         let paren_close = self.consume_must_be(&TokenCategory::ParenClose);
         if (paren_close matches ResultToken::Err(err)) {
@@ -77,16 +70,14 @@ extend Parser {
             return ResultOptionExternFunctionDeclarationNode::Err(err);
         }
 
-        let return_type_call = self.parse_return_type();
-        let return_type = TypeNode { value: Type::Void, span: self.current_token().span };
-        match (return_type_call) {
+        let return_type = match (self.parse_return_type()) {
             ResultTypeNode::Err(err) {
                 return ResultOptionExternFunctionDeclarationNode::Err(err);
             },
             ResultTypeNode::Ok(t) {
-                return_type = t;
+                lift t;
             }
-        }
+        };
 
         let alias = OptionIdentifierNode::None;
         match (self.consume_if_matches(&TokenCategory::As)) {

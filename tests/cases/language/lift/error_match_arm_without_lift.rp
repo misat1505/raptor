@@ -1,0 +1,12 @@
+enum E {
+    A,
+    B
+};
+
+let e = E::A;
+let x = match (e) {
+    E::A {
+        lift 1;
+    },
+    E::B {}
+};

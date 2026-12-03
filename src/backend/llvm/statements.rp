@@ -690,6 +690,29 @@ extend LLVMIRCodegen {
         self.pop_scope(marker);
     }
 
+    fn compile_lift(self, &ExpressionNode expr): void {
+        if (self.lift_slots.size() == 0) {
+            self.error(&"lift outside of a match or if expression");
+            return;
+        }
+        let top = self.lift_slots.size() - 1;
+        self.compile_owned(&expr);
+        let value = self.last_value;
+        let value_ty = self.last_type;
+        if (self.lift_tys[top] == "") {
+            self.lift_tys[top] = value_ty;
+        }
+        let value_rty = self.expr_rtype(&expr);
+        if (self.lift_rtys[top] == "") {
+            self.lift_rtys[top] = value_rty;
+        }
+        self.store_typed(&self.lift_slots[top], &self.lift_tys[top], &value, &value_ty);
+        self.release_temps_from(self.lift_temp_marks[top]);
+        self.emit_release_locals_from(self.lift_marks[top]);
+        self.ir.emit(&"  br label %" + self.lift_ends[top]);
+        self.has_terminator = true;
+    }
+
     fn movable_local(self, &ExpressionNode e): i64 {
         if (e.value matches Expression::Variable(name)) {
             let idx = self.find_local(&name);
@@ -860,13 +883,10 @@ extend LLVMIRCodegen {
                     self.emit_release(&self.last_value);
                 }
             },
+            Statement::Lift(expr) {
+                self.compile_lift(&expr);
+            },
             Statement::Import {}
         }
     }
 };
-
-# Index of the local that `return <e>;` may move out instead of copying, or -1.
-# Only a plain variable that owns its reference qualifies: parameters only
-# borrow (the caller still releases its copy), and a slot that may point at
-# an immortal literal must be copied, otherwise the caller would receive
-# (and possibly write to) the constant.

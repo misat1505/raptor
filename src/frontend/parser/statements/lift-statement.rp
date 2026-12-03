@@ -1,0 +1,108 @@
+import "../../../common/span.rp";
+import "../../tokens.rp";
+import "../ast.rp";
+import "../parser-results.rp";
+import "../core.rp";
+
+
+extend Parser {
+    fn parse_lift_statement(self): ResultOptionStatementNode {
+        # lift_statement = "lift", expression, ";";
+        let lift_consumed = self.consume_if_matches(&TokenCategory::Lift);
+
+        let lift_token = self.current_token();
+        let has_lift = false;
+        match (lift_consumed) {
+            ResultOptionToken::Err(err) {
+                return ResultOptionStatementNode::Err(ParserError.from_lexer(&err));
+            },
+            ResultOptionToken::Ok(option_lift) {
+                if (option_lift matches OptionToken::Some(token)) {
+                    lift_token = token;
+                    has_lift = true;
+                }
+            }
+        }
+
+        if (!has_lift) {
+            return ResultOptionStatementNode::Ok(OptionStatementNode::None);
+        }
+
+        let lifted_value = ExpressionNode {
+            value: Expression::Literal(Literal::True),
+            span: lift_token.span
+        };
+        match (self.parse_expression()) {
+            ResultOptionExpressionNode::Err(err) {
+                return ResultOptionStatementNode::Err(err);
+            },
+            ResultOptionExpressionNode::Ok(option_expr) {
+                match (option_expr) {
+                    OptionExpressionNode::None {
+                        return ResultOptionStatementNode::Err(self.emit_error(
+                            &"Expected an expression after 'lift'."
+                        ));
+                    },
+                    OptionExpressionNode::Some(expr) {
+                        lifted_value = expr;
+                    }
+                }
+            }
+        }
+
+        match (self.consume_must_be(&TokenCategory::Semicolon)) {
+            ResultToken::Err(err) {
+                return ResultOptionStatementNode::Err(err);
+            },
+            ResultToken::Ok(semicolon_token) {
+                return ResultOptionStatementNode::Ok(OptionStatementNode::Some(StatementNode {
+                    value: Statement::Lift(lifted_value),
+                    span: Span.new(&lift_token.span.start, &semicolon_token.span.end)
+                }));
+            }
+        }
+    }
+
+    fn parse_value_expression(self): ResultOptionExpressionNode {
+        # value_expression = expression | lifting_match | lifting_if;
+        # The right-hand side of a declaration or an assignment may be a `match` or an
+        # `if` whose branches `lift` the value of the whole expression.
+        let is_match = false;
+        let is_if = false;
+        if (self.current_token().category matches TokenCategory::Match) {
+            is_match = true;
+        }
+        if (self.current_token().category matches TokenCategory::If) {
+            is_if = true;
+        }
+        if (!is_match && !is_if) {
+            return self.parse_expression();
+        }
+
+        let parsed = self.parse_match_statement();
+        if (is_if) {
+            parsed = self.parse_if_statement();
+        }
+
+        match (parsed) {
+            ResultOptionStatementNode::Err(err) {
+                return ResultOptionExpressionNode::Err(err);
+            },
+            ResultOptionStatementNode::Ok(option_statement) {
+                match (option_statement) {
+                    OptionStatementNode::None {
+                        return ResultOptionExpressionNode::Err(self.emit_error(
+                            &"Couldn't parse a match or an if expression."
+                        ));
+                    },
+                    OptionStatementNode::Some(statement) {
+                        return ResultOptionExpressionNode::Ok(OptionExpressionNode::Some(ExpressionNode {
+                            value: Expression::Lifting(statement),
+                            span: statement.span
+                        }));
+                    }
+                }
+            }
+        }
+    }
+};

@@ -46,29 +46,20 @@ extend Parser {
             return ResultOptionStatementNode::Err(err);
         }
 
-        let condition_call = self.parse_expression();
-        let condition = ExpressionNode {
-            value: Expression::Literal(Literal::True),
-            span: self.current_token().span
-        };
-        let found_condition = false;
-        match (condition_call) {
+        let condition = match (self.parse_expression()) {
             ResultOptionExpressionNode::Err(err) {
                 return ResultOptionStatementNode::Err(err);
             },
             ResultOptionExpressionNode::Ok(option_condition) {
                 if (option_condition matches OptionExpressionNode::Some(expr)) {
-                    condition = expr;
-                    found_condition = true;
+                    lift expr;
+                } else {
+                    return ResultOptionStatementNode::Err(self.emit_error(
+                        &"Couldn't create expression while parsing while statement."
+                    ));
                 }
             }
-        }
-
-        if (!found_condition) {
-            return ResultOptionStatementNode::Err(self.emit_error(
-                &"Couldn't create expression while parsing while statement."
-            ));
-        }
+        };
 
         match (self.consume_if_matches(&TokenCategory::ParenClose)) {
             ResultOptionToken::Err(err) {
@@ -124,59 +115,39 @@ extend Parser {
             return ResultOptionStatementNode::Err(err);
         }
 
-        let arm_call = self.parse_match_arm_without_block();
-        let arm = MatchArmNode {
-            value: MatchArm {
-                enum_name: IdentifierNode { value: "", span: condition.span },
-                variant_name: IdentifierNode { value: "", span: condition.span },
-                variant_value: OptionIdentifierNode::None,
-                block: Parser.while_synthetic_break_block(condition.span)
-            },
-            span: condition.span
-        };
-        let found_arm = false;
-        match (arm_call) {
+        let arm = match (self.parse_match_arm_without_block()) {
             ResultOptionMatchArmNode::Err(err) {
                 return ResultOptionStatementNode::Err(err);
             },
             ResultOptionMatchArmNode::Ok(option_arm) {
                 if (option_arm matches OptionMatchArmNode::Some(parsed_arm)) {
-                    arm = parsed_arm;
-                    found_arm = true;
+                    lift parsed_arm;
+                } else {
+                    return ResultOptionStatementNode::Err(self.emit_error(
+                        &"Couldn't create match arm while parsing while-matches statement."
+                    ));
                 }
             }
-        }
-
-        if (!found_arm) {
-            return ResultOptionStatementNode::Err(self.emit_error(
-                &"Couldn't create match arm while parsing while-matches statement."
-            ));
-        }
+        };
 
         if (self.consume_must_be(&TokenCategory::ParenClose) matches ResultToken::Err(err)) {
             return ResultOptionStatementNode::Err(err);
         }
 
-        let body_call = self.parse_statement_block();
-        let body = Parser.while_synthetic_break_block(condition.span);
-        let found_body = false;
-        match (body_call) {
+        let body = match (self.parse_statement_block()) {
             ResultOptionBlockNode::Err(err) {
                 return ResultOptionStatementNode::Err(err);
             },
             ResultOptionBlockNode::Ok(option_body) {
                 if (option_body matches OptionBlockNode::Some(parsed_body)) {
-                    body = parsed_body;
-                    found_body = true;
+                    lift parsed_body;
+                } else {
+                    return ResultOptionStatementNode::Err(self.emit_error(
+                        &"Couldn't create statement block while parsing while-matches statement."
+                    ));
                 }
             }
-        }
-
-        if (!found_body) {
-            return ResultOptionStatementNode::Err(self.emit_error(
-                &"Couldn't create statement block while parsing while-matches statement."
-            ));
-        }
+        };
 
         if (is_negating) {
             if (arm.value.variant_value matches OptionIdentifierNode::Some(var_val)) {

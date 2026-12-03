@@ -52,15 +52,14 @@ struct LazyStreamReader derives Debug {
     }
 
     fn read_char(self): char {
-        let new_char = '\0';
-        match (self.try_handle_newline()) {
+        let new_char = match (self.try_handle_newline()) {
             OptionChar::Some(ch) {
-                new_char = ch;
+                lift ch;
             },
             OptionChar::None {
-                new_char = self.process_char();
+                lift self.process_char();
             }
-        }
+        };
         return new_char;
     }
 

@@ -1,0 +1,2 @@
+compile: fail
+compile-stderr-contains: "All lift statements of a match or if expression must lift the same type."

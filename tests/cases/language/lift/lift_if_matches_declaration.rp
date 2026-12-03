@@ -1,0 +1,28 @@
+enum Quantity {
+    Multiple(i64),
+    None
+};
+
+let q = Quantity::Multiple(5);
+let none = Quantity::None;
+
+let desc = if (q matches Quantity::Multiple(num)) {
+    lift num as str + " items";
+} else {
+    lift "No items";
+};
+println(desc);
+
+let desc_none = if (none matches Quantity::Multiple(num)) {
+    lift num as str + " items";
+} else {
+    lift "No items";
+};
+println(desc_none);
+
+let negated = if (none not matches Quantity::Multiple) {
+    lift "is none";
+} else {
+    lift "is multiple";
+};
+println(negated);

@@ -21,6 +21,12 @@ struct DefinitionInfo derives Json {
     Span def_span
 };
 
+# One per `match` / `if` expression being checked: the type its branches lift.
+struct LiftFrame {
+    OptionType ty,
+    bool has_lift
+};
+
 enum OptionStructDeclaration {
     Some(StructDeclaration),
     None
@@ -44,7 +50,8 @@ struct SemanticChecker {
     HoverInfo[] hovers,
     DefinitionInfo[] definitions,
     StdFunctionRegistry std_function_registry,
-    FocusFilter focus
+    FocusFilter focus,
+    LiftFrame[] lift_frames
 
     fn new(): SemanticChecker {
         return SemanticChecker {
@@ -55,7 +62,8 @@ struct SemanticChecker {
             hovers: [],
             definitions: [],
             std_function_registry: StdFunctionRegistry.new(),
-            focus: FocusFilter.disabled()
+            focus: FocusFilter.disabled(),
+            lift_frames: []
         };
     }
 
@@ -267,15 +275,14 @@ struct SemanticChecker {
             Type::Unresolved(name) {
                 for (let i = 0; i < program.declared_types.size(); i += 1) {
                     let dt = program.declared_types[i].value;
-                    let n = "";
-                    match (dt) {
+                    let n = match (dt) {
                         DeclaredType::Struct(s) {
-                            n = s.identifier.value;
+                            lift s.identifier.value;
                         },
                         DeclaredType::Enum(e) {
-                            n = e.identifier.value;
+                            lift e.identifier.value;
                         }
-                    }
+                    };
                     if (n == name) {
                         self.push_definition(&span, &program.declared_types[i].span);
                         match (dt) {
@@ -302,15 +309,14 @@ struct SemanticChecker {
             Type::Unresolved(name) {
                 for (let i = 0; i < program.declared_types.size(); i += 1) {
                     let dt = program.declared_types[i].value;
-                    let n = "";
-                    match (dt) {
+                    let n = match (dt) {
                         DeclaredType::Struct(s) {
-                            n = s.identifier.value;
+                            lift s.identifier.value;
                         },
                         DeclaredType::Enum(e) {
-                            n = e.identifier.value;
+                            lift e.identifier.value;
                         }
-                    }
+                    };
                     if (n == name) {
                         self.push_definition(&span, &program.declared_types[i].span);
                         match (dt) {
@@ -1020,7 +1026,212 @@ struct SemanticChecker {
             Statement::Expression(expr) {
                 self.visit_expression(&program, &expr);
             },
+            Statement::Lift(expr) {
+                self.check_lift(&program, &expr, &statement.span);
+            },
             Statement::Import {}
+        }
+    }
+
+    fn lift_keyword_span(&Span span): Span {
+        let end = Position {
+            line: span.start.line,
+            column: span.start.column + 4,
+            offset: span.start.offset + 4,
+            filename: span.start.filename
+        };
+        return Span.new(&span.start, &end);
+    }
+
+    fn check_lift(self, &Program program, &ExpressionNode expr, &Span span): void {
+        self.visit_expression(&program, &expr);
+        let lifted = self.read_last();
+
+        if (self.lift_frames.size() == 0) {
+            self.push_error(
+                &SemanticCheckerError.at(
+                    ErrorSeverity::HIGH,
+                    "Lift outside of a match or if expression.",
+                    span
+                )
+            );
+            return;
+        }
+
+        if (lifted matches Type::Void) {
+            self.push_error(
+                &SemanticCheckerError.at(
+                    ErrorSeverity::HIGH,
+                    "Cannot lift a value of type 'void'.",
+                    expr.span
+                )
+            );
+            return;
+        }
+
+        let top = self.lift_frames.size() - 1;
+        self.lift_frames[top].has_lift = true;
+        match (self.lift_frames[top].ty) {
+            OptionType::None {
+                self.lift_frames[top].ty = OptionType::Some(lifted);
+            },
+            OptionType::Some(expected) {
+                if (expected.compatible(&lifted)) {} else if (lifted.compatible(&expected)) {
+                    # `expected` came from an empty `[]` (`void[]`): the concrete vector type wins.
+                    self.lift_frames[top].ty = OptionType::Some(lifted);
+                } else {
+                    self.push_error(
+                        &SemanticCheckerError.expected_found(
+                            ErrorSeverity::HIGH,
+                            "All lift statements of a match or if expression must lift the same type.",
+                            expected.to_string(),
+                            lifted.to_string(),
+                            span
+                        )
+                    );
+                }
+            }
+        }
+
+        if (self.in_focus(&span)) {
+            let keyword_span = SemanticChecker.lift_keyword_span(&span);
+            let shown = lifted;
+            if (self.lift_frames[top].ty matches OptionType::Some(frame_ty)) {
+                shown = frame_ty;
+            }
+            let contents =
+                "```raptor\nlift "
+                    + shown.to_string()
+                    + "\n```\n\n"
+                    + "Moves a value of type `"
+                    + shown.to_string()
+                    + "` out of the enclosing `match` / `if` expression "
+                    + "and ends the branch. Every branch has to lift the same type.";
+            self.hovers.push(HoverInfo { span: keyword_span, contents });
+        }
+    }
+
+    fn block_exits(&BlockNode block): bool {
+        for (let i = 0; i < block.value.statements.size(); i += 1) {
+            if (SemanticChecker.statement_exits(&block.value.statements[i])) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    fn statement_exits(&StatementNode statement): bool {
+        match (statement.value) {
+            Statement::Lift {
+                return true;
+            },
+            Statement::Return {
+                return true;
+            },
+            Statement::Break {
+                return true;
+            },
+            Statement::Continue {
+                return true;
+            },
+            Statement::Conditional(cond) {
+                if (cond.else_block matches OptionBlockNode::Some(else_block)) {
+                    return
+                        SemanticChecker.block_exits(&cond.if_block)
+                            && SemanticChecker.block_exits(&else_block);
+                }
+                return false;
+            },
+            Statement::Match(m) {
+                if (m.match_arms.size() == 0) {
+                    if (m.rest_arm matches OptionBlockNode::None) {
+                        return false;
+                    }
+                }
+                for (let i = 0; i < m.match_arms.size(); i += 1) {
+                    if (!SemanticChecker.block_exits(&m.match_arms[i].value.block)) {
+                        return false;
+                    }
+                }
+                if (m.rest_arm matches OptionBlockNode::Some(rest_block)) {
+                    return SemanticChecker.block_exits(&rest_block);
+                }
+                return true;
+            },
+            rest {
+                return false;
+            }
+        }
+    }
+
+    fn require_lifting_branch(self, &BlockNode block): void {
+        if (!SemanticChecker.block_exits(&block)) {
+            self.push_error(
+                &SemanticCheckerError.at(
+                    ErrorSeverity::HIGH,
+                    "Every branch of a match or if expression must lift a value.",
+                    block.span
+                )
+            );
+        }
+    }
+
+    fn check_lifting(self, &Program program, &StatementNode statement, &Span span): void {
+        self.lift_frames.push(LiftFrame { ty: OptionType::None, has_lift: false });
+        self.visit_statement(&program, &statement);
+        let frame = self.lift_frames[self.lift_frames.size() - 1];
+        let kept: LiftFrame[] = [];
+        for (let i = 0; i < self.lift_frames.size() - 1; i += 1) {
+            kept.push(self.lift_frames[i]);
+        }
+        self.lift_frames = kept;
+
+        match (statement.value) {
+            Statement::Conditional(cond) {
+                self.require_lifting_branch(&cond.if_block);
+                match (cond.else_block) {
+                    OptionBlockNode::Some(else_block) {
+                        self.require_lifting_branch(&else_block);
+                    },
+                    OptionBlockNode::None {
+                        self.push_error(
+                            &SemanticCheckerError.at(
+                                ErrorSeverity::HIGH,
+                                "An if expression requires an 'else' branch.",
+                                span
+                            )
+                        );
+                    }
+                }
+            },
+            Statement::Match(m) {
+                for (let i = 0; i < m.match_arms.size(); i += 1) {
+                    self.require_lifting_branch(&m.match_arms[i].value.block);
+                }
+                match (m.rest_arm) {
+                    OptionBlockNode::Some(rest_block) {
+                        self.require_lifting_branch(&rest_block);
+                    },
+                    OptionBlockNode::None {}
+                }
+            },
+            rest {}
+        }
+
+        match (frame.ty) {
+            OptionType::Some(lifted) {
+                self.set_last(&lifted);
+            },
+            OptionType::None {
+                self.push_error(
+                    &SemanticCheckerError.at(
+                        ErrorSeverity::HIGH,
+                        "A match or if expression has to lift a value.",
+                        span
+                    )
+                );
+                self.set_last(&Type::Unknown);
+            }
         }
     }
 
@@ -1277,10 +1488,9 @@ struct SemanticChecker {
     }
 
     fn check_return(self, &Program program, &OptionExpressionNode opt_expr, &Span span): void {
-        let expected = Type::Void;
-        match (self.current_function) {
+        let expected = match (self.current_function) {
             OptionFunctionDeclaration::Some(fd) {
-                expected = fd.return_type.value;
+                lift fd.return_type.value;
             },
             OptionFunctionDeclaration::None {
                 self.push_error(
@@ -1292,7 +1502,7 @@ struct SemanticChecker {
                 );
                 return;
             }
-        }
+        };
 
         match (opt_expr) {
             OptionExpressionNode::None {
@@ -1662,6 +1872,9 @@ struct SemanticChecker {
             },
             Expression::MethodCall(mc) {
                 self.check_method_call(&program, &mc, &expression.span);
+            },
+            Expression::Lifting(statement) {
+                self.check_lifting(&program, &statement, &expression.span);
             }
         }
     }
@@ -2716,12 +2929,11 @@ struct SemanticChecker {
         &CallType ct
     ): void {
         if (arguments.size() != parameters.size()) {
-            let call_type_text = "";
-            if (ct matches CallType::Function) {
-                call_type_text = "Function";
+            let call_type_text = if (ct matches CallType::Function) {
+                lift "Function";
             } else {
-                call_type_text = "Method";
-            }
+                lift "Method";
+            };
 
             self.push_error(
                 &SemanticCheckerError.at(

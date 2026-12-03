@@ -28,64 +28,52 @@ extend Parser {
             return ResultOptionStructDeclarationNode::Ok(OptionStructDeclarationNode::None);
         }
 
-        let identifier_call = self.parse_identifier();
-        let identifier = IdentifierNode { value: "", span: self.current_token().span };
-        let found_identifier = false;
-        match (identifier_call) {
+        let identifier = match (self.parse_identifier()) {
             ResultOptionIdentifierNode::Err(err) {
                 return ResultOptionStructDeclarationNode::Err(err);
             },
             ResultOptionIdentifierNode::Ok(option_identifier) {
                 if (option_identifier matches OptionIdentifierNode::Some(i)) {
-                    identifier = i;
-                    found_identifier = true;
+                    lift i;
+                } else {
+                    return ResultOptionStructDeclarationNode::Err(self.emit_error(
+                        &"Couldn't create identifier while parsing struct declaration."
+                    ));
                 }
             }
-        }
+        };
 
-        if (!found_identifier) {
-            return ResultOptionStructDeclarationNode::Err(self.emit_error(
-                &"Couldn't create identifier while parsing struct declaration."
-            ));
-        }
-
-        let derives_call = self.parse_derive_declaration();
-        let struct_derives: IdentifierNode[] = [];
-        match (derives_call) {
+        let struct_derives = match (self.parse_derive_declaration()) {
             ResultIdentifierNodeVec::Err(err) {
                 return ResultOptionStructDeclarationNode::Err(err);
             },
             ResultIdentifierNodeVec::Ok(parsed) {
-                struct_derives = parsed;
+                lift parsed;
             }
-        }
+        };
 
-        let implementations_call = self.parse_implements_declaration();
-        let implementations: IdentifierNode[] = [];
-        match (implementations_call) {
+        let implementations = match (self.parse_implements_declaration()) {
             ResultIdentifierNodeVec::Err(err) {
                 return ResultOptionStructDeclarationNode::Err(err);
             },
             ResultIdentifierNodeVec::Ok(parsed) {
-                implementations = parsed;
+                lift parsed;
             }
-        }
+        };
 
         let brace_open = self.consume_must_be(&TokenCategory::BraceOpen);
         if (brace_open matches ResultToken::Err(err)) {
             return ResultOptionStructDeclarationNode::Err(err);
         }
 
-        let members_call = self.parse_struct_members();
-        let members: StructMemberNode[] = [];
-        match (members_call) {
+        let members = match (self.parse_struct_members()) {
             ResultStructMemberNodeVec::Err(err) {
                 return ResultOptionStructDeclarationNode::Err(err);
             },
             ResultStructMemberNodeVec::Ok(parsed) {
-                members = parsed;
+                lift parsed;
             }
-        }
+        };
 
         let methods: TypeMethodNode[] = [];
         while (true) {
@@ -208,24 +196,18 @@ extend Parser {
 
     fn parse_struct_member(self): ResultOptionStructMemberNode {
         # struct_member = type, identifier;
-        let type_call = self.parse_type();
-        let member_type = TypeNode { value: Type::Void, span: self.current_token().span };
-        let found_type = false;
-        match (type_call) {
+        let member_type = match (self.parse_type()) {
             ResultOptionTypeNode::Err(err) {
                 return ResultOptionStructMemberNode::Err(err);
             },
             ResultOptionTypeNode::Ok(option_type) {
                 if (option_type matches OptionTypeNode::Some(t)) {
-                    member_type = t;
-                    found_type = true;
+                    lift t;
+                } else {
+                    return ResultOptionStructMemberNode::Ok(OptionStructMemberNode::None);
                 }
             }
-        }
-
-        if (!found_type) {
-            return ResultOptionStructMemberNode::Ok(OptionStructMemberNode::None);
-        }
+        };
 
         let identifier_call = self.parse_identifier();
         match (identifier_call) {
@@ -315,16 +297,14 @@ extend Parser {
                                 }
                             }
                         }
-                        let parameters_call = self.parse_parameters();
-                        let parameters: ParameterNode[] = [];
-                        match (parameters_call) {
+                        let parameters = match (self.parse_parameters()) {
                             ResultParameterNodeVec::Err(err) {
                                 return ResultOptionTypeMethodNode::Err(err);
                             },
                             ResultParameterNodeVec::Ok(parsed) {
-                                parameters = parsed;
+                                lift parsed;
                             }
-                        }
+                        };
                         if (has_comma_after_self && parameters.size() == 0) {
                             return ResultOptionTypeMethodNode::Err(self.emit_error(
                                 &"Expected parameter after comma."

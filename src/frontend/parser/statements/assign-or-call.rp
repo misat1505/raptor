@@ -65,6 +65,18 @@ extend Parser {
                         return ResultOptionStatementNode::Ok(OptionStatementNode::None);
                     },
                     OptionStatementNode::Some(n) {
+                        # `x = match (...) { ... }` already ends with a closing brace, so the
+                        # semicolon after a match / if expression is optional.
+                        if (n.value matches Statement::Assignment(assigned)) {
+                            if (assigned.value.value matches Expression::Lifting) {
+                                if (
+                                    self.current_token().category not matches TokenCategory::Semicolon
+                                ) {
+                                    return ResultOptionStatementNode::Ok(OptionStatementNode::Some(n));
+                                }
+                            }
+                        }
+
                         let semicolon_consumed = self.consume_must_be(&TokenCategory::Semicolon);
                         match (semicolon_consumed) {
                             ResultToken::Err(err) {
@@ -103,18 +115,16 @@ extend Parser {
                             let current_category = self.current_token().category;
 
                             if (current_category matches TokenCategory::BracketOpen) {
-                                let bracket_open_consumed = self.consume_must_be(
-                                    &TokenCategory::BracketOpen
-                                );
-                                let bracket_open_token = self.current_token();
-                                match (bracket_open_consumed) {
+                                let bracket_open_token = match (
+                                    self.consume_must_be(&TokenCategory::BracketOpen)
+                                ) {
                                     ResultToken::Err(err) {
                                         return ResultOptionStatementNode::Err(err);
                                     },
                                     ResultToken::Ok(token) {
-                                        bracket_open_token = token;
+                                        lift token;
                                     }
-                                }
+                                };
 
                                 match (self.parse_expression()) {
                                     ResultOptionExpressionNode::Err(err) {
@@ -152,16 +162,14 @@ extend Parser {
                                     }
                                 }
                             } else if (current_category matches TokenCategory::Dot) {
-                                let dot_consumed = self.consume_must_be(&TokenCategory::Dot);
-                                let dot_token = self.current_token();
-                                match (dot_consumed) {
+                                let dot_token = match (self.consume_must_be(&TokenCategory::Dot)) {
                                     ResultToken::Err(err) {
                                         return ResultOptionStatementNode::Err(err);
                                     },
                                     ResultToken::Ok(token) {
-                                        dot_token = token;
+                                        lift token;
                                     }
-                                }
+                                };
 
                                 match (self.parse_identifier()) {
                                     ResultOptionIdentifierNode::Err(err) {
@@ -262,7 +270,7 @@ extend Parser {
                                             &"Cannot assign a value to expression like statement."
                                         ));
                                     }
-                                    match (self.parse_expression()) {
+                                    match (self.parse_value_expression()) {
                                         ResultOptionExpressionNode::Err(err) {
                                             return ResultOptionStatementNode::Err(err);
                                         },
@@ -413,15 +421,14 @@ extend Parser {
                                             &"Can't parse method call as statement."
                                         ));
                                     }
-                                    let arguments: ArgumentNode[] = [];
-                                    match (self.parse_arguments()) {
+                                    let arguments = match (self.parse_arguments()) {
                                         ResultArgumentNodeVec::Err(err) {
                                             return ResultOptionStatementNode::Err(err);
                                         },
                                         ResultArgumentNodeVec::Ok(parsed_arguments) {
-                                            arguments = parsed_arguments;
+                                            lift parsed_arguments;
                                         }
-                                    }
+                                    };
 
                                     match (self.consume_must_be(&TokenCategory::ParenClose)) {
                                         ResultToken::Err(err) {

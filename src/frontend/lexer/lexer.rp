@@ -720,18 +720,14 @@ struct Lexer derives Debug {
 
         self.src.next();
 
-        let fraction = self.parse_integer();
-
-        let fraction_values: i64[] = [];
-
-        match (fraction) {
+        let fraction_values = match (self.parse_integer()) {
             ResultI64Array::Err(err) {
                 return ResultOptionToken::Err(err);
             },
             ResultI64Array::Ok(values) {
-                fraction_values = values;
+                lift values;
             }
-        }
+        };
 
         let float_value = Lexer.merge_to_float(decimal, fraction_values[0], fraction_values[1]);
 
@@ -1002,6 +998,9 @@ struct Lexer derives Debug {
         if (first == 'l') {
             if (value == "let") {
                 return OptionTokenCategory::Some(TokenCategory::Let);
+            }
+            if (value == "lift") {
+                return OptionTokenCategory::Some(TokenCategory::Lift);
             }
             return OptionTokenCategory::None;
         }

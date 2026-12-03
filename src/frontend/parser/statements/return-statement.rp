@@ -28,15 +28,14 @@ extend Parser {
             return ResultOptionStatementNode::Ok(OptionStatementNode::None);
         }
 
-        let returned_value = OptionExpressionNode::None;
-        match (self.parse_expression()) {
+        let returned_value = match (self.parse_expression()) {
             ResultOptionExpressionNode::Err(err) {
                 return ResultOptionStatementNode::Err(err);
             },
             ResultOptionExpressionNode::Ok(option_expr) {
-                returned_value = option_expr;
+                lift option_expr;
             }
-        }
+        };
 
         match (self.consume_must_be(&TokenCategory::Semicolon)) {
             ResultToken::Err(err) {

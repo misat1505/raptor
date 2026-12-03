@@ -61,16 +61,14 @@ struct MacroExpander {
     }
 
     fn expand_derive_macros_of_type(self, &Program program, &DeclaredType declared_type): void {
-        let type_derives: IdentifierNode[] = [];
-
-        match (declared_type) {
+        let type_derives = match (declared_type) {
             DeclaredType::Enum(enum_declaration) {
-                type_derives = enum_declaration.enum_derives;
+                lift enum_declaration.enum_derives;
             },
             DeclaredType::Struct(struct_declaration) {
-                type_derives = struct_declaration.struct_derives;
+                lift struct_declaration.struct_derives;
             }
-        }
+        };
 
         for (let i = 0; i < type_derives.size(); i += 1) {
             let derive = type_derives[i];
@@ -305,15 +303,14 @@ struct MacroExpander {
     fn find_declared_type(&Program program, str name): OptionDeclaredType {
         for (let i = 0; i < program.declared_types.size(); i += 1) {
             let dt = program.declared_types[i].value;
-            let n = "";
-            match (dt) {
+            let n = match (dt) {
                 DeclaredType::Struct(s) {
-                    n = s.identifier.value;
+                    lift s.identifier.value;
                 },
                 DeclaredType::Enum(e) {
-                    n = e.identifier.value;
+                    lift e.identifier.value;
                 }
-            }
+            };
             if (n == name) {
                 return OptionDeclaredType::Some(dt);
             }
@@ -328,15 +325,14 @@ struct MacroExpander {
                 return false;
             },
             OptionDeclaredType::Some(dt) {
-                let type_derives: IdentifierNode[] = [];
-                match (dt) {
+                let type_derives = match (dt) {
                     DeclaredType::Struct(s) {
-                        type_derives = s.struct_derives;
+                        lift s.struct_derives;
                     },
                     DeclaredType::Enum(e) {
-                        type_derives = e.enum_derives;
+                        lift e.enum_derives;
                     }
-                }
+                };
                 for (let i = 0; i < type_derives.size(); i += 1) {
                     if (type_derives[i].value == derive_name) {
                         return true;

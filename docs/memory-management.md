@@ -1,81 +1,126 @@
 # Memory management
 
-Raptor offers two strategies selected at compile time with `--memory`:
+Chosen at compile time:
 
-| Mode       | Default | Behaviour                                            |
-| ---------- | ------- | ---------------------------------------------------- |
-| **`arc`**  | yes     | Automatic reference counting for managed heap values |
-| **`leak`** | no      | Allocate with `malloc`; never free                   |
-
-Both strategies are implemented **on top of libc** (`malloc`, `realloc`, `free`). The compiler binary and compiled programs do not link a separate language runtime beyond what the generated IR and libc provide.
+| Mode    | Default | Behaviour                          |
+| ------- | ------- | ---------------------------------- |
+| `arc`   | yes     | Automatic reference counting       |
+| `leak`  | no      | Allocate with `malloc`, never free |
 
 ```bash
 ./bootstrap/raptor --memory arc  file.rp
 ./bootstrap/raptor --memory leak file.rp
-./bootstrap/raptor --arc file.rp    # shortcut
-./bootstrap/raptor --leak file.rp
 ```
 
-## 1. Primitives vs heap
+Both are built directly on libc; the helpers are emitted into each program's IR.
+Source: `src/backend/llvm/arc.rp`, `ir-builder.rp`, `compiler-core.rp`.
 
-- **Primitives** (`i8`…`i64`, `u8`…`u64`, `f64`, `bool`, `char`) live in registers / stack slots. Copies are plain stores.
-- **`str`, `T[]`, structs, enums** are heap-allocated when managed under ARC (and still heap-allocated under `leak`, without releases).
+The language-level rules (what is copied and what is shared) are the same in both
+modes; see
+[Value and reference semantics](language.md#value-and-reference-semantics).
 
-## 2. Object headers (ARC)
+## What lives where
 
-Managed objects carry a reference count (and, for some shapes, a drop tag). Layouts are defined by the LLVM backend under `src/backend/llvm/`.
+Numbers, `bool` and `char` are plain values in registers and stack slots. `str`,
+vectors, structs and enums are heap objects referred to by pointer.
 
-### Strings
+## Object header (`arc`)
 
-Dynamic strings are allocated through runtime helpers that wrap **libc** allocation. Values used with C APIs are compatible with `char*` / `strlen` / `printf` style calls declared in `libc-decls.rp`.
-
-String **literals** may be emitted as immortal globals (retain/release are no-ops).
-
-### Vectors
+Every managed object has 16 bytes in front of the pointer:
 
 ```text
-refcount, data pointer, length, capacity
+p - 16   i64 refcount     negative = immortal
+p -  8   ptr drop         releases children, or null
+p        object
 ```
 
-The backing array is a separate allocation. Element types that are managed are retained/released when the vector is copied or destroyed under ARC.
+In `leak` mode there is no header.
 
-### Structs and enums
+## Object layouts
 
-User structs gain an implicit refcount field. Enums use a tag plus payload storage on the heap. Payload fields that are managed participate in retain/release.
+Offsets are from `p`.
 
-## 3. Retain / release
-
-Under **`arc`**, the backend inserts runtime calls such as:
-
-- `rt_alloc` / related helpers — allocate header + payload via **libc**
-- `rt_retain` — bump refcount (immortal / negative sentinel → no-op)
-- `rt_release` — drop refcount; at zero, recursively release children and `free`
-
-Under **`leak`**, allocations still use libc `malloc` (and friends), but releases are omitted. Suitable for short-lived tools and simpler IR.
-
-## 4. Moves, copies, and references
-
-- Assigning or passing a managed value by value retains the referent (ARC).
-- `&T` parameters borrow without transferring ownership; writes go back to the caller’s storage when the lowering supports it (plain variables; field/element form may use temporaries — see bootstrap status notes).
-
-## 5. Cycles
-
-Plain refcounting does **not** collect reference cycles. Avoid cyclic `struct` graphs or break them explicitly if you need reclamation under ARC.
-
-## 6. libc surface
-
-Allocation and system interaction used by the runtime and stdlib lower to declarations in `src/backend/llvm/libc-decls.rp`, including:
+**String**
 
 ```text
-malloc, free, realloc, memcpy
-printf, snprintf, fprintf, fflush
-strlen, strcpy, strcat, strcmp
-fopen, fread, fwrite, fclose, …
-socket, bind, listen, accept, connect, recv, send, close, …
+0    i64 size          bytes, without the terminator
+8    bytes ..., NUL    p + 8 is a valid C string
 ```
 
-No other base runtime library is required for a default build.
+**Vector** (32 bytes, with a separate data buffer)
 
-## 7. Performance note
+```text
+0    i64 kind          0 = plain 8-byte values, 1 = managed pointers, 2 = bytes
+8    ptr data
+16   i64 length
+24   i64 capacity
+```
 
-String construction via repeated `str` concatenation allocates frequently (`realloc` / `malloc`). Prefer building pieces in a vector and joining once, or writing directly to a file, when profiling shows allocation dominance.
+Elements take 8 bytes each, except `char[]`, which stores one byte per element.
+
+**Struct** (`(fields + 1) * 8` bytes)
+
+```text
+0 …           one 8-byte slot per field, in declaration order
+fields * 8    i64, set to 1 (not used by ARC, which counts in the header)
+```
+
+**Enum** (24 bytes)
+
+```text
+0    i64, set to 1 (not used by ARC)
+8    i64 tag           position of the variant in the declaration
+16   i64 / ptr payload
+```
+
+A variant without a payload is not allocated: each is one immortal constant
+shared by all uses.
+
+## Runtime helpers
+
+| Function        | Purpose                                                        |
+| --------------- | -------------------------------------------------------------- |
+| `rt_alloc`      | Allocate header and object, refcount 1                         |
+| `rt_retain`     | Increment; ignores null and immortal objects                   |
+| `rt_release`    | Decrement; at zero run `drop` and `free`                       |
+| `rt_drop_vec`   | Release elements and the data buffer                           |
+| `rt_str_copy`   | Copy a string                                                  |
+| `rt_str_unique` | Private copy of a string before writing to it                  |
+| `rt_vec_copy`   | Shallow vector copy (retains managed elements under `arc`)     |
+| `drop.struct.*`, `drop.enum.*` | Release a type's managed members                |
+| `copy.struct.*` | Shallow struct copy                                            |
+
+## Ownership rules (`arc`)
+
+- A **new value** (literal, call result, concatenation) arrives with one
+  reference owned by whoever stores it.
+- Storing a **borrowed** value (variable, field, element) retains it. Strings are
+  copied instead.
+- Owned locals are released at the end of their scope, and on `return`, `break`,
+  `continue` and `lift`.
+- **Parameters borrow.** The caller keeps ownership and releases temporaries
+  after the call.
+- `return local;` moves the local's reference to the caller.
+- A `match` binding of a managed payload holds its own reference for the arm.
+- Assignment releases the old value after the new one is stored.
+
+## String optimisation
+
+`let s = "literal";` binds an immortal constant without copying. A private copy
+is made only before `s` is written to in place (`s[0] = 'x'`) or lent out with
+`&s`.
+
+## Limits
+
+- **Reference cycles are never freed.** Break them by hand if memory matters.
+- Reference counts are not atomic; there is no threading.
+- Strings received from `extern` functions are copied; the C allocation is left
+  to the library.
+
+## Checking for leaks
+
+The test runner runs successful cases under Valgrind when it is installed:
+
+```bash
+./scripts/run-tests.sh
+```

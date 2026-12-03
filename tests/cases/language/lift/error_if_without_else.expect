@@ -1,0 +1,2 @@
+compile: fail
+compile-stderr-contains: "An if expression requires an 'else' branch."

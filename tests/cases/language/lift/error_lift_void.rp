@@ -1,0 +1,9 @@
+fn nothing(): void {
+    println("nothing");
+}
+
+let x = if (1 > 0) {
+    lift nothing();
+} else {
+    lift nothing();
+};

@@ -1,0 +1,2 @@
+compile: fail
+compile-stderr-contains: "must lift the same type"

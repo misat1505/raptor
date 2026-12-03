@@ -1,0 +1,31 @@
+enum Quantity {
+    Multiple(i64),
+    None
+};
+
+let q = Quantity::Multiple(5);
+
+# the semicolon after a match / if expression is optional
+let desc2 = if (q matches Quantity::Multiple(num)) {
+    lift num as str + " items";
+} else {
+    lift "No items";
+}
+println(desc2);
+
+let desc3 = match (q) {
+    Quantity::Multiple(num) {
+        lift num;
+    },
+    Quantity::None {
+        lift 0;
+    }
+}
+println(desc3 as str);
+
+desc3 = if (desc3 > 1) {
+    lift 11;
+} else {
+    lift 22;
+}
+println(desc3 as str);

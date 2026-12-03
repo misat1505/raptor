@@ -1,0 +1,48 @@
+struct Point {
+    i64 x,
+    i64 y
+};
+
+enum Shape {
+    Circle(i64),
+    Rect(Point),
+    Empty
+};
+
+fn area(Shape s): i64 {
+    let a = match (s) {
+        Shape::Circle(r) {
+            lift 3 * r * r;
+        },
+        Shape::Rect(p) {
+            lift p.x * p.y;
+        },
+        Shape::Empty {
+            lift 0;
+        }
+    };
+    return a;
+}
+
+println(area(Shape::Circle(2)) as str);
+println(area(Shape::Rect(Point { x: 3, y: 4 })) as str);
+println(area(Shape::Empty) as str);
+
+let p = if (area(Shape::Empty) == 0) {
+    lift Point { x: 5, y: 6 };
+} else {
+    lift Point { x: 0, y: 0 };
+};
+println(p.x as str + "," + p.y as str);
+
+let nums: i64[] = if (p.x > 1) { lift [1, 2, 3]; } else { lift []; };
+println(nums.size() as str);
+
+let empty_first: i64[] = if (p.x > 1) { lift []; } else { lift [1]; };
+println(empty_first.size() as str);
+
+let shape = if (p.x > 1) { lift Shape::Rect(p); } else { lift Shape::Empty; };
+println(area(shape) as str);
+
+let names: str[] = if (p.y > 1) { lift ["a", "b"]; } else { lift []; };
+println(names.size() as str);

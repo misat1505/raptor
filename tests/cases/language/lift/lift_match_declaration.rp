@@ -1,0 +1,27 @@
+enum Quantity {
+    Multiple(i64),
+    None
+};
+
+let q = Quantity::Multiple(5);
+
+let description = match (q) {
+    Quantity::Multiple(num) {
+        lift num as str + " items";
+    },
+    Quantity::None {
+        lift "No items";
+    }
+};
+println(description);
+
+let none = Quantity::None;
+let other = match (none) {
+    Quantity::Multiple(num) {
+        lift num as str + " items";
+    },
+    Quantity::None {
+        lift "No items";
+    }
+};
+println(other);

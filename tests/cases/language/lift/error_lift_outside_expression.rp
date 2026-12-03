@@ -1,0 +1,8 @@
+fn f(i64 n): i64 {
+    if (n > 1) {
+        lift n;
+    }
+    return 0;
+}
+
+println(f(2) as str);

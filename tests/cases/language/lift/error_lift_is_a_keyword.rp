@@ -1,0 +1,2 @@
+let lift = 5;
+println(lift as str);

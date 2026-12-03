@@ -1,0 +1,36 @@
+enum Mode {
+    Fast,
+    Slow(i64)
+};
+
+let label = "start";
+let mode = Mode::Slow(3);
+
+label = match (mode) {
+    Mode::Fast {
+        lift "fast";
+    },
+    Mode::Slow(level) {
+        lift "slow-" + level as str;
+    }
+};
+println(label);
+
+mode = Mode::Fast;
+label = match (mode) {
+    Mode::Fast {
+        lift "fast";
+    },
+    Mode::Slow(level) {
+        lift "slow-" + level as str;
+    }
+};
+println(label);
+
+let counter = 0;
+counter = if (label == "fast") { lift 100; } else { lift 200; };
+println(counter as str);
+
+let numbers = [1, 2, 3];
+numbers[1] = if (counter > 50) { lift 20; } else { lift 0; };
+println(numbers[1] as str);

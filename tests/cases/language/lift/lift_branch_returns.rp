@@ -1,0 +1,30 @@
+enum Shape {
+    Circle(i64),
+    Empty
+};
+
+fn early(Shape s): i64 {
+    let v = match (s) {
+        Shape::Circle(r) {
+            return r * 100;
+        },
+        rest {
+            lift 7;
+        }
+    };
+    return v + 1;
+}
+
+fn pick(i64 n): str {
+    let word = if (n > 0) {
+        lift "positive";
+    } else {
+        return "not positive";
+    };
+    return word + "!";
+}
+
+println(early(Shape::Circle(2)) as str);
+println(early(Shape::Empty) as str);
+println(pick(1));
+println(pick(0));

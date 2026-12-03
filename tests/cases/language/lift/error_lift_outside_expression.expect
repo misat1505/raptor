@@ -1,0 +1,2 @@
+compile: fail
+compile-stderr-contains: "Lift outside of a match or if expression."

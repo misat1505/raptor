@@ -1,0 +1,9 @@
+enum E {
+    A(i64),
+    B
+};
+
+let e = E::B;
+let x = if (e matches E::A(n)) {
+    lift n;
+};

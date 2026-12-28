@@ -2,7 +2,7 @@ enum CheckForIntrinsicMethodCallData {
     Ok,
     ErrorInCall(str),
     NoTypeMatch,
-    NoMethodMatchInType
+    NoMethodMatchInType(str)
 };
 
 
@@ -82,7 +82,15 @@ extend SemanticChecker {
                     return CheckForIntrinsicMethodCallData::Ok;
                 }
 
-                return CheckForIntrinsicMethodCallData::NoMethodMatchInType;
+                let autocorrect = Autocorrect.new(&["push", "ext", "size"]);
+                let best_match = if (
+                    autocorrect.get_best_match(&mc.field.value) matches OptionStr::Some(result)
+                ) {
+                    lift result;
+                } else {
+                    lift "";
+                };
+                return CheckForIntrinsicMethodCallData::NoMethodMatchInType(best_match);
             },
             Type::Str {
                 if (mc.field.value == "size") {
@@ -96,7 +104,15 @@ extend SemanticChecker {
                     return CheckForIntrinsicMethodCallData::Ok;
                 }
 
-                return CheckForIntrinsicMethodCallData::NoMethodMatchInType;
+                let autocorrect = Autocorrect.new(&["size"]);
+                let best_match = if (
+                    autocorrect.get_best_match(&mc.field.value) matches OptionStr::Some(result)
+                ) {
+                    lift result;
+                } else {
+                    lift "";
+                };
+                return CheckForIntrinsicMethodCallData::NoMethodMatchInType(best_match);
             },
             rest {}
         }

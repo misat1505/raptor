@@ -232,4 +232,18 @@ struct StaticCheckerStack {
         }
         return unused;
     }
+
+    fn get_inscope_variables(self): str[] {
+        let vars: str[] = [];
+
+        let frame = self.current_frame();
+        for (let s = frame.scopes.size(); s > 0; s -= 1) {
+            let scope = frame.scopes[s - 1];
+            for (let i = 0; i < scope.variables.size(); i += 1) {
+                vars.push(scope.variables[i].name);
+            }
+        }
+
+        return vars;
+    }
 };

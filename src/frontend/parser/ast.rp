@@ -573,6 +573,26 @@ struct StructDeclaration derives Debug, Clone {
     IdentifierNode[] struct_derives,
     IdentifierNode[] implementations,
     TypeMethodNode[] methods
+
+    fn get_member_names(self): str[] {
+        let names: str[] = [];
+
+        for (let i = 0; i < self.members.size(); i += 1) {
+            names.push(self.members[i].value.identifier.value);
+        }
+
+        return names;
+    }
+
+    fn get_method_names(self): str[] {
+        let names: str[] = [];
+
+        for (let i = 0; i < self.methods.size(); i += 1) {
+            names.push(self.methods[i].value.identifier.value);
+        }
+
+        return names;
+    }
 };
 
 struct StructDeclarationNode derives Debug, Clone {
@@ -596,6 +616,26 @@ struct EnumDeclaration derives Debug, Clone {
     IdentifierNode[] enum_derives,
     IdentifierNode[] implementations,
     TypeMethodNode[] methods
+
+    fn get_member_names(self): str[] {
+        let names: str[] = [];
+
+        for (let i = 0; i < self.members.size(); i += 1) {
+            names.push(self.members[i].value.identifier.value);
+        }
+
+        return names;
+    }
+
+    fn get_method_names(self): str[] {
+        let names: str[] = [];
+
+        for (let i = 0; i < self.methods.size(); i += 1) {
+            names.push(self.methods[i].value.identifier.value);
+        }
+
+        return names;
+    }
 };
 
 struct EnumDeclarationNode derives Debug, Clone {

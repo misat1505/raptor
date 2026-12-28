@@ -8,12 +8,12 @@ enum OptionStdFunction {
 };
 
 struct StdFunctionRegistry {
-    StdFunction[] std_funtions
+    StdFunction[] std_functions
 
     fn lookup(self, &str name): OptionStdFunction {
-        for (let i = 0; i < self.std_funtions.size(); i += 1) {
-            if (self.std_funtions[i].name == name) {
-                return OptionStdFunction::Some(self.std_funtions[i]);
+        for (let i = 0; i < self.std_functions.size(); i += 1) {
+            if (self.std_functions[i].name == name) {
+                return OptionStdFunction::Some(self.std_functions[i]);
             }
         }
         return OptionStdFunction::None;
@@ -345,6 +345,6 @@ struct StdFunctionRegistry {
             )
         ];
 
-        return StdFunctionRegistry { std_funtions: functions };
+        return StdFunctionRegistry { std_functions: functions };
     }
 };

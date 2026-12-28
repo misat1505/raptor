@@ -2032,17 +2032,22 @@ struct SemanticChecker {
                             }
                         }
                         if (!method_found) {
-                            self.push_error(
-                                &SemanticCheckerError.at(
-                                    ErrorSeverity::HIGH,
-                                    "Method '"
-                                        + mc.field.value
-                                        + "' doesn't exist on type '"
-                                        + instance_name
-                                        + "'.",
-                                    span
-                                )
+                            let autocorrect = Autocorrect.new(&struct_declaration.get_method_names());
+                            let error = SemanticCheckerError.at(
+                                ErrorSeverity::HIGH,
+                                "Method '"
+                                    + mc.field.value
+                                    + "' doesn't exist on type '"
+                                    + instance_name
+                                    + "'.",
+                                span
                             );
+
+                            if (autocorrect.get_best_match(&mc.field.value) matches OptionStr::Some(result)) {
+                                error = error.hint(&"similar method found: '" + result + "'");
+                            }
+
+                            self.push_error(&error);
                         }
                     },
                     DeclaredType::Enum(enum_declaration) {
@@ -2099,17 +2104,22 @@ struct SemanticChecker {
                             }
                         }
                         if (!method_found) {
-                            self.push_error(
-                                &SemanticCheckerError.at(
-                                    ErrorSeverity::HIGH,
-                                    "Method '"
-                                        + mc.field.value
-                                        + "' doesn't exist on type '"
-                                        + instance_name
-                                        + "'.",
-                                    span
-                                )
+                            let autocorrect = Autocorrect.new(&enum_declaration.get_method_names());
+                            let error = SemanticCheckerError.at(
+                                ErrorSeverity::HIGH,
+                                "Method '"
+                                    + mc.field.value
+                                    + "' doesn't exist on type '"
+                                    + instance_name
+                                    + "'.",
+                                span
                             );
+
+                            if (autocorrect.get_best_match(&mc.field.value) matches OptionStr::Some(result)) {
+                                error = error.hint(&"similar method found: '" + result + "'");
+                            }
+
+                            self.push_error(&error);
                         }
                     }
                 }
@@ -2177,17 +2187,22 @@ struct SemanticChecker {
                             }
                         }
                         if (!method_found) {
-                            self.push_error(
-                                &SemanticCheckerError.at(
-                                    ErrorSeverity::HIGH,
-                                    "Method '"
-                                        + mc.field.value
-                                        + "' doesn't exist on type '"
-                                        + instance_name
-                                        + "'.",
-                                    span
-                                )
+                            let autocorrect = Autocorrect.new(&struct_declaration.get_method_names());
+                            let error = SemanticCheckerError.at(
+                                ErrorSeverity::HIGH,
+                                "Method '"
+                                    + mc.field.value
+                                    + "' doesn't exist on type '"
+                                    + instance_name
+                                    + "'.",
+                                span
                             );
+
+                            if (autocorrect.get_best_match(&mc.field.value) matches OptionStr::Some(result)) {
+                                error = error.hint(&"similar method found: '" + result + "'");
+                            }
+
+                            self.push_error(&error);
                         }
                     },
                     DeclaredType::Enum(enum_declaration) {
@@ -2244,17 +2259,22 @@ struct SemanticChecker {
                             }
                         }
                         if (!method_found) {
-                            self.push_error(
-                                &SemanticCheckerError.at(
-                                    ErrorSeverity::HIGH,
-                                    "Method '"
-                                        + mc.field.value
-                                        + "' doesn't exist on type '"
-                                        + instance_name
-                                        + "'.",
-                                    span
-                                )
+                            let autocorrect = Autocorrect.new(&enum_declaration.get_method_names());
+                            let error = SemanticCheckerError.at(
+                                ErrorSeverity::HIGH,
+                                "Method '"
+                                    + mc.field.value
+                                    + "' doesn't exist on type '"
+                                    + instance_name
+                                    + "'.",
+                                span
                             );
+
+                            if (autocorrect.get_best_match(&mc.field.value) matches OptionStr::Some(result)) {
+                                error = error.hint(&"similar method found: '" + result + "'");
+                            }
+
+                            self.push_error(&error);
                         }
                     }
                 }
@@ -2327,13 +2347,19 @@ struct SemanticChecker {
     fn visit_variable(self, &str name, &Span span): void {
         match (self.stack.get_variable(&name)) {
             OptionType::None {
-                self.push_error(
-                    &SemanticCheckerError.at(
-                        ErrorSeverity::HIGH,
-                        "Variable '" + name + "' not declared.",
-                        span
-                    )
+                let autocorrect = Autocorrect.new(&self.stack.get_inscope_variables());
+
+                let error = SemanticCheckerError.at(
+                    ErrorSeverity::HIGH,
+                    "Variable '" + name + "' not declared.",
+                    span
                 );
+
+                if (autocorrect.get_best_match(&name) matches OptionStr::Some(result)) {
+                    error = error.hint(&"similar variable found: '" + result + "'");
+                }
+
+                self.push_error(&error);
             },
             OptionType::Some(t) {
                 self.stack.mark_used(&name);
@@ -2392,13 +2418,17 @@ struct SemanticChecker {
         if (inst_ty matches Type::Unresolved(struct_name)) {
             match (SemanticChecker.lookup_struct(&program, &struct_name)) {
                 OptionStructDeclaration::None {
-                    self.push_error(
-                        &SemanticCheckerError.at(
-                            ErrorSeverity::HIGH,
-                            "Unknown struct '" + struct_name + "'.",
-                            span
-                        )
+                    let autocorrect = Autocorrect.new(&SemanticChecker.collect_all_struct_names(&program));
+                    let error = SemanticCheckerError.at(
+                        ErrorSeverity::HIGH,
+                        "Unknown struct '" + struct_name + "'.",
+                        span
                     );
+                    if (autocorrect.get_best_match(&struct_name) matches OptionStr::Some(result)) {
+                        error = error.hint(&"struct with similar name found: '" + result + "'");
+                    }
+
+                    self.push_error(&error);
                 },
                 OptionStructDeclaration::Some(s) {
                     let found = false;
@@ -2427,17 +2457,21 @@ struct SemanticChecker {
                         }
                     }
                     if (!found) {
-                        self.push_error(
-                            &SemanticCheckerError.at(
-                                ErrorSeverity::HIGH,
-                                "Struct '"
-                                    + struct_name
-                                    + "' has no field '"
-                                    + fa.field.value
-                                    + "'.",
-                                fa.field.span
-                            )
+                        let autocorrect = Autocorrect.new(&s.get_member_names());
+                        let error = SemanticCheckerError.at(
+                            ErrorSeverity::HIGH,
+                            "Struct '"
+                                + struct_name
+                                + "' has no field '"
+                                + fa.field.value
+                                + "'.",
+                            fa.field.span
                         );
+                        if (autocorrect.get_best_match(&fa.field.value) matches OptionStr::Some(result)) {
+                            error = error.hint(&"similar field found: '" + result + "'");
+                        }
+
+                        self.push_error(&error);
                     }
                 }
             }
@@ -2450,6 +2484,30 @@ struct SemanticChecker {
                 )
             );
         }
+    }
+
+    fn collect_all_struct_names(&Program program): str[] {
+        let structs: str[] = [];
+
+        for (let i = 0; i < program.declared_types.size(); i += 1) {
+            if (program.declared_types[i].value matches DeclaredType::Struct(s)) {
+                structs.push(s.identifier.value);
+            }
+        }
+
+        return structs;
+    }
+
+    fn collect_all_enum_names(&Program program): str[] {
+        let enums: str[] = [];
+
+        for (let i = 0; i < program.declared_types.size(); i += 1) {
+            if (program.declared_types[i].value matches DeclaredType::Enum(e)) {
+                enums.push(e.identifier.value);
+            }
+        }
+
+        return enums;
     }
 
     fn check_index(self, &Program program, &IndexExpression idx, &Span span): void {
@@ -2514,13 +2572,16 @@ struct SemanticChecker {
         let struct_name = node.value.identifier.value;
         match (SemanticChecker.lookup_struct(&program, &struct_name)) {
             OptionStructDeclaration::None {
-                self.push_error(
-                    &SemanticCheckerError.at(
-                        ErrorSeverity::HIGH,
-                        "Unknown struct '" + struct_name + "'.",
-                        node.span
-                    )
+                let autocorrect = Autocorrect.new(&SemanticChecker.collect_all_struct_names(&program));
+                let error = SemanticCheckerError.at(
+                    ErrorSeverity::HIGH,
+                    "Unknown struct '" + struct_name + "'.",
+                    node.value.identifier.span
                 );
+                if (autocorrect.get_best_match(&struct_name) matches OptionStr::Some(result)) {
+                    error = error.hint(&"struct with similar name found: '" + result + "'");
+                }
+                self.push_error(&error);
             },
             OptionStructDeclaration::Some(s) {
                 for (let di = 0; di < program.declared_types.size(); di += 1) {
@@ -2560,13 +2621,17 @@ struct SemanticChecker {
                         }
                     }
                     if (!found_field) {
-                        self.push_error(
-                            &SemanticCheckerError.at(
-                                ErrorSeverity::HIGH,
-                                "Struct '" + struct_name + "' has no field '" + field_name + "'.",
-                                field.value.identifier.span
-                            )
+                        let autocorrect = Autocorrect.new(&s.get_member_names());
+                        let error = SemanticCheckerError.at(
+                            ErrorSeverity::HIGH,
+                            "Struct '" + struct_name + "' has no field '" + field_name + "'.",
+                            field.value.identifier.span
                         );
+                        if (autocorrect.get_best_match(&field.value.identifier.value) matches OptionStr::Some(result)) {
+                            error = error.hint(&"similar field found: '" + result + "'");
+                        }
+
+                        self.push_error(&error);
                     } else {
                         self.visit_expression(&program, &field.value.value);
                         let actual = self.read_last();
@@ -2627,13 +2692,17 @@ struct SemanticChecker {
         let enum_name = el.enum_name.value;
         match (SemanticChecker.lookup_enum(&program, &enum_name)) {
             OptionEnumDeclaration::None {
-                self.push_error(
-                    &SemanticCheckerError.at(
-                        ErrorSeverity::HIGH,
-                        "Unknown enum '" + enum_name + "'.",
-                        el.enum_name.span
-                    )
+                let autocorrect = Autocorrect.new(&SemanticChecker.collect_all_enum_names(&program));
+                let error = SemanticCheckerError.at(
+                    ErrorSeverity::HIGH,
+                    "Unknown enum '" + enum_name + "'.",
+                    el.enum_name.span
                 );
+                if (autocorrect.get_best_match(&enum_name) matches OptionStr::Some(result)) {
+                    error = error.hint(&"similar enum found: '" + result + "'");
+                }
+
+                self.push_error(&error);
             },
             OptionEnumDeclaration::Some(ed) {
                 let found = false;
@@ -2645,17 +2714,21 @@ struct SemanticChecker {
                     }
                 }
                 if (!found) {
-                    self.push_error(
-                        &SemanticCheckerError.at(
-                            ErrorSeverity::HIGH,
-                            "Unknown variant '"
-                                + el.variant_name.value
-                                + "' on enum '"
-                                + enum_name
-                                + "'.",
-                            el.variant_name.span
-                        )
+                    let autocorrect = Autocorrect.new(&ed.get_member_names());
+                    let error = SemanticCheckerError.at(
+                        ErrorSeverity::HIGH,
+                        "Unknown variant '"
+                            + el.variant_name.value
+                            + "' on enum '"
+                            + enum_name
+                            + "'.",
+                        el.enum_name.span
                     );
+                    if (autocorrect.get_best_match(&enum_name) matches OptionStr::Some(result)) {
+                        error = error.hint(&"similar variant found: '" + result + "'");
+                    }
+                    
+                    self.push_error(&error);
                     return;
                 }
 
@@ -2914,9 +2987,39 @@ struct SemanticChecker {
             self.visit_expression(&program, &call.arguments[i].value.value);
             self.read_last();
         }
+
+        let autocorrect = Autocorrect.new(&self.collect_all_function_names(&program));
+        let error = SemanticCheckerError.at(ErrorSeverity::HIGH, "Unknown function '" + name + "'.", span);
+        if (autocorrect.get_best_match(&name) matches OptionStr::Some(result)) {
+            error = error.hint(&"similar function found: '" + result + "'");
+        }
         self.push_error(
-            &SemanticCheckerError.at(ErrorSeverity::HIGH, "Unknown function '" + name + "'.", span)
+            &error
         );
+    }
+
+    fn collect_all_function_names(self, &Program program): str[] {
+        let function_names: str[] = [];
+
+        for (let i = 0; i < program.functions.size(); i += 1) {
+            function_names.push(program.functions[i].value.identifier.value);
+        }
+
+        for (let i = 0; i < program.extern_functions.size(); i += 1) {
+            let ef = program.extern_functions[i].value;
+            let effective = ef.identifier.value;
+            if (ef.alias matches OptionIdentifierNode::Some(a)) {
+                effective = a.value;
+            }
+            function_names.push(effective);
+        }
+
+        for (let i = 0; i < self.std_function_registry.std_functions.size(); i += 1) {
+            let std_function = self.std_function_registry.std_functions[i];
+            function_names.push(std_function.name);
+        }
+
+        return function_names;
     }
 
     fn check_arguments(

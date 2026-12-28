@@ -52,7 +52,14 @@ struct TypeALU {
                     return ResultType::Ok(Type::F64);
                 }
             },
+            Type::Unknown {
+                return ResultType::Ok(t2);
+            },
             rest {}
+        }
+
+        if (t2 matches Type::Unknown) {
+            return ResultType::Ok(t1);
         }
 
         return ResultType::Err(SemanticCheckerError.new(
@@ -158,6 +165,9 @@ struct TypeALU {
             Type::F64 {
                 return ResultType::Ok(Type::Bool);
             },
+            Type::Unknown {
+                return ResultType::Ok(Type::Bool);
+            },
             rest {
                 return ResultType::Err(SemanticCheckerError.new(
                     ErrorSeverity::HIGH,
@@ -193,6 +203,8 @@ struct TypeALU {
     fn boolean_negation(&Type t, &Span span): ResultType {
         if (t matches Type::Bool) {
             return ResultType::Ok(Type::Bool);
+        } else if (t matches Type::Unknown) {
+            return ResultType::Ok(Type::Bool);
         }
 
         return ResultType::Err(SemanticCheckerError.new(
@@ -218,6 +230,9 @@ struct TypeALU {
             },
             Type::F64 {
                 return ResultType::Ok(Type::F64);
+            },
+            Type::Unknown {
+                return ResultType::Ok(Type::Unknown);
             },
             rest {
                 return ResultType::Err(SemanticCheckerError.new(

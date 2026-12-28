@@ -1454,13 +1454,15 @@ struct SemanticChecker {
         self.visit_expression(&program, &cond.condition);
         let t = self.read_last();
         if (t not matches Type::Bool) {
-            self.push_error(
-                &SemanticCheckerError.at(
-                    ErrorSeverity::HIGH,
-                    "If condition must be bool, got '" + t.to_string() + "'.",
-                    cond.condition.span
-                )
-            );
+            if (t not matches Type::Unknown) {
+                self.push_error(
+                    &SemanticCheckerError.at(
+                        ErrorSeverity::HIGH,
+                        "If condition must be bool, got '" + t.to_string() + "'.",
+                        cond.condition.span
+                    )
+                );
+            }
         }
 
         self.visit_block(&program, &cond.if_block);
@@ -2348,13 +2350,15 @@ struct SemanticChecker {
                     if (self.check_extend_method_call(&program, &type, &mc, &span)) {
                         return;
                     }
-                    self.push_error(
-                        &SemanticCheckerError.at(
-                            ErrorSeverity::HIGH,
-                            "Cannot call methods on type '" + type.to_string() + "'.",
-                            span
-                        )
-                    );
+                    if (type not matches Type::Unknown) {
+                        self.push_error(
+                            &SemanticCheckerError.at(
+                                ErrorSeverity::HIGH,
+                                "Cannot call methods on type '" + type.to_string() + "'.",
+                                span
+                            )
+                        );
+                    }
                 },
                 CheckForIntrinsicMethodCallData::NoMethodMatchInType(best_match) {
                     if (self.check_extend_method_call(&program, &type, &mc, &span)) {

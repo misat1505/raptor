@@ -1733,6 +1733,14 @@ struct SemanticChecker {
                                 }
 
                                 self.push_error(&error);
+
+                                if (self.stack.declare_variable(
+                                    &bind.value,
+                                    &Type::Unknown,
+                                    &bind.span
+                                ) matches ResultSem::Err(e)) {
+                                    self.push_error(&e);
+                                }
                             } else if (
                                 self.stack.declare_variable(
                                     &bind.value,
@@ -1788,13 +1796,15 @@ struct SemanticChecker {
                 }
             }
         } else {
-            self.push_error(
-                &SemanticCheckerError.at(
-                    ErrorSeverity::HIGH,
-                    "Match requires an enum scrutinee, got '" + scrutinee.to_string() + "'.",
-                    m.expression.span
-                )
-            );
+            if (scrutinee not matches Type::Unknown) {
+                self.push_error(
+                    &SemanticCheckerError.at(
+                        ErrorSeverity::HIGH,
+                        "Match requires an enum scrutinee, got '" + scrutinee.to_string() + "'.",
+                        m.expression.span
+                    )
+                );
+            }
         }
 
         if (m.rest_arm matches OptionBlockNode::Some(b)) {
@@ -2082,7 +2092,7 @@ struct SemanticChecker {
                                     + "' doesn't exist on type '"
                                     + instance_name
                                     + "'.",
-                                span
+                                mc.field.span
                             );
 
                             if (
@@ -2158,7 +2168,7 @@ struct SemanticChecker {
                                     + "' doesn't exist on type '"
                                     + instance_name
                                     + "'.",
-                                span
+                                mc.field.span
                             );
 
                             if (
@@ -2247,7 +2257,7 @@ struct SemanticChecker {
                                     + "' doesn't exist on type '"
                                     + instance_name
                                     + "'.",
-                                span
+                                mc.field.span
                             );
 
                             if (
@@ -2323,7 +2333,7 @@ struct SemanticChecker {
                                     + "' doesn't exist on type '"
                                     + instance_name
                                     + "'.",
-                                span
+                                mc.field.span
                             );
 
                             if (
@@ -2797,7 +2807,7 @@ struct SemanticChecker {
                             + "' on enum '"
                             + enum_name
                             + "'.",
-                        el.enum_name.span
+                        el.variant_name.span
                     );
                     if (
                         autocorrect.get_best_match(
@@ -3030,7 +3040,10 @@ struct SemanticChecker {
                                 + ", got "
                                 + argument_passed_by
                                 + ".",
-                            call.arguments[i].span
+                            Span.new(
+                                &call.arguments[i].span.start,
+                                &call.arguments[i].span.start
+                            )
                         )
                     );
                 }
@@ -3071,7 +3084,7 @@ struct SemanticChecker {
         let error = SemanticCheckerError.at(
             ErrorSeverity::HIGH,
             "Unknown function '" + name + "'.",
-            span
+            call.identifier.span
         );
         if (autocorrect.get_best_match(&name) matches OptionStr::Some(result)) {
             error = error.hint(&"similar function found: '" + result + "'");
@@ -3181,7 +3194,10 @@ struct SemanticChecker {
                                     + ", got "
                                     + argument_passed_by
                                     + ".",
-                                arguments[i].span
+                                Span.new(
+                                    &arguments[i].span.start,
+                                    &arguments[i].span.start
+                                )
                             )
                         );
                     }

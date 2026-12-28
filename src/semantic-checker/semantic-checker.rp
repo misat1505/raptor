@@ -1806,7 +1806,7 @@ struct SemanticChecker {
                 self.visit_literal(&lit);
             },
             Expression::Variable(name) {
-                self.visit_variable(&name, &expression.span);
+                self.visit_variable(&name, &expression.span, &program);
             },
             Expression::Addition(bin) {
                 self.binary(&program, &bin, &"add", &expression.span);
@@ -2402,10 +2402,13 @@ struct SemanticChecker {
         }
     }
 
-    fn visit_variable(self, &str name, &Span span): void {
+    fn visit_variable(self, &str name, &Span span, &Program program): void {
         match (self.stack.get_variable(&name)) {
             OptionType::None {
-                let autocorrect = Autocorrect.new(&self.stack.get_inscope_variables());
+                let dictionary = self.stack.get_inscope_variables();
+                dictionary.ext(&SemanticChecker.collect_all_enum_names(&program));
+                dictionary.ext(&SemanticChecker.collect_all_struct_names(&program));
+                let autocorrect = Autocorrect.new(&dictionary);
 
                 let error = SemanticCheckerError.at(
                     ErrorSeverity::HIGH,
@@ -2414,7 +2417,7 @@ struct SemanticChecker {
                 );
 
                 if (autocorrect.get_best_match(&name) matches OptionStr::Some(result)) {
-                    error = error.hint(&"similar variable found: '" + result + "'");
+                    error = error.hint(&"similar symbol found: '" + result + "'");
                 }
 
                 self.push_error(&error);

@@ -1290,13 +1290,21 @@ struct SemanticChecker {
     fn check_assignment(self, &Program program, &AssignmentStatement assign, &Span span): void {
         match (self.stack.get_variable(&assign.identifier.value)) {
             OptionType::None {
-                self.push_error(
-                    &SemanticCheckerError.at(
-                        ErrorSeverity::HIGH,
-                        "Variable '" + assign.identifier.value + "' not declared.",
-                        assign.identifier.span
-                    )
+                let autocorrect = Autocorrect.new(&self.stack.get_inscope_variables());
+                let error = SemanticCheckerError.at(
+                    ErrorSeverity::HIGH,
+                    "Variable '" + assign.identifier.value + "' not declared.",
+                    assign.identifier.span
                 );
+                if (
+                    autocorrect.get_best_match(
+                        &assign.identifier.value
+                    ) matches OptionStr::Some(result)
+                ) {
+                    error = error.hint(&"similar variable found: '" + result + "'");
+                }
+
+                self.push_error(&error);
                 return;
             },
             OptionType::Some(base_ty) {
@@ -1342,13 +1350,24 @@ struct SemanticChecker {
                             if (current matches Type::Unresolved(struct_name)) {
                                 match (SemanticChecker.lookup_struct(&program, &struct_name)) {
                                     OptionStructDeclaration::None {
-                                        self.push_error(
-                                            &SemanticCheckerError.at(
-                                                ErrorSeverity::HIGH,
-                                                "Unknown struct '" + struct_name + "'.",
-                                                field.span
-                                            )
+                                        let autocorrect = Autocorrect.new(
+                                            &SemanticChecker.collect_all_struct_names(&program)
                                         );
+                                        let error = SemanticCheckerError.at(
+                                            ErrorSeverity::HIGH,
+                                            "Unknown struct '" + struct_name + "'.",
+                                            span
+                                        );
+                                        if (
+                                            autocorrect.get_best_match(
+                                                &struct_name
+                                            ) matches OptionStr::Some(result)
+                                        ) {
+                                            error = error.hint(
+                                                &"struct with similar name found: '" + result + "'"
+                                            );
+                                        }
+                                        self.push_error(&error);
                                         return;
                                     },
                                     OptionStructDeclaration::Some(s) {
@@ -1362,17 +1381,28 @@ struct SemanticChecker {
                                             }
                                         }
                                         if (!found) {
-                                            self.push_error(
-                                                &SemanticCheckerError.at(
-                                                    ErrorSeverity::HIGH,
-                                                    "Struct '"
-                                                        + struct_name
-                                                        + "' has no field '"
-                                                        + field.value
-                                                        + "'.",
-                                                    field.span
-                                                )
+                                            let autocorrect = Autocorrect.new(
+                                                &s.get_member_names()
                                             );
+                                            let error = SemanticCheckerError.at(
+                                                ErrorSeverity::HIGH,
+                                                "Struct '"
+                                                    + struct_name
+                                                    + "' has no field '"
+                                                    + field.value
+                                                    + "'.",
+                                                field.span
+                                            );
+                                            if (
+                                                autocorrect.get_best_match(
+                                                    &field.value
+                                                ) matches OptionStr::Some(result)
+                                            ) {
+                                                error = error.hint(
+                                                    &"similar field found: '" + result + "'"
+                                                );
+                                            }
+                                            self.push_error(&error);
                                             return;
                                         }
                                     }
@@ -1682,17 +1712,25 @@ struct SemanticChecker {
                                 }
                             }
                             if (!found_variant) {
-                                self.push_error(
-                                    &SemanticCheckerError.at(
-                                        ErrorSeverity::HIGH,
-                                        "Unknown variant '"
-                                            + arm.value.variant_name.value
-                                            + "' on enum '"
-                                            + enum_name
-                                            + "'.",
-                                        arm.value.variant_name.span
-                                    )
+                                let autocorrect = Autocorrect.new(&ed.get_member_names());
+                                let error = SemanticCheckerError.at(
+                                    ErrorSeverity::HIGH,
+                                    "Unknown variant '"
+                                        + arm.value.variant_name.value
+                                        + "' on enum '"
+                                        + enum_name
+                                        + "'.",
+                                    arm.value.variant_name.span
                                 );
+                                if (
+                                    autocorrect.get_best_match(
+                                        &arm.value.variant_name.value
+                                    ) matches OptionStr::Some(result)
+                                ) {
+                                    error = error.hint(&"similar variant found: '" + result + "'");
+                                }
+
+                                self.push_error(&error);
                             } else if (
                                 self.stack.declare_variable(
                                     &bind.value,
@@ -2754,7 +2792,11 @@ struct SemanticChecker {
                             + "'.",
                         el.enum_name.span
                     );
-                    if (autocorrect.get_best_match(&enum_name) matches OptionStr::Some(result)) {
+                    if (
+                        autocorrect.get_best_match(
+                            &el.variant_name.value
+                        ) matches OptionStr::Some(result)
+                    ) {
                         error = error.hint(&"similar variant found: '" + result + "'");
                     }
 

@@ -2723,6 +2723,26 @@ struct SemanticChecker {
                     error = error.hint(&"struct with similar name found: '" + result + "'");
                 }
                 self.push_error(&error);
+
+                let seen: str[] = [];
+                for (let i = 0; i < node.value.fields.size(); i += 1) {
+                    let field = node.value.fields[i];
+                    let field_name = field.value.identifier.value;
+                    self.visit_expression(&program, &field.value.value);
+                    for (let j = 0; j < seen.size(); j += 1) {
+                        if (seen[j] == field_name) {
+                            self.push_error(
+                                &SemanticCheckerError.at(
+                                    ErrorSeverity::HIGH,
+                                    "Field `" + field_name + "` is specified more than once.",
+                                    field.value.identifier.span
+                                )
+                            );
+                        }
+                    }
+                    seen.push(field_name);
+                }
+
                 self.set_last(&Type::Unknown);
                 return;
             },
@@ -2818,7 +2838,11 @@ struct SemanticChecker {
                         }
                     }
                     if (!present) {
-                        let startPos = node.value.fields[node.value.fields.size() - 1].span.end.clone();
+                        let fields_count = node.value.fields.size();
+                        let startPos = node.value.identifier.span.end;
+                        if (fields_count > 0) {
+                            startPos = node.value.fields[fields_count - 1].span.end;
+                        }
                         let endPos = startPos.clone();
                         endPos.column += 1;
                         endPos.offset += 1;

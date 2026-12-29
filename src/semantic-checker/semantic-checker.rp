@@ -119,9 +119,8 @@ struct SemanticChecker {
             return;
         }
 
-        let contents = "";
-        if (data_type matches Type::Unknown) {
-            contents =
+        let contents = if (data_type matches Type::Unknown) {
+            lift
                 "```raptor\n"
                     + identifier.value
                     + "\n```\n\n"
@@ -132,14 +131,14 @@ struct SemanticChecker {
                     + "(an undefined name, a call with wrong arguments or an unresolved type). "
                     + "Fix the reported diagnostics and the type will show up here.";
         } else {
-            contents =
+            lift
                 "```raptor\n"
                     + SemanticChecker.type_prefix(&data_type)
                     + data_type.to_string()
                     + " "
                     + identifier.value
                     + "\n```";
-        }
+        };
         self.hovers.push(HoverInfo { span: identifier.span, contents });
     }
 
@@ -344,6 +343,7 @@ struct SemanticChecker {
                 );
                 let dictionary = SemanticChecker.collect_all_struct_names(&program);
                 dictionary.ext(&SemanticChecker.collect_all_enum_names(&program));
+                dictionary.ext(&Type.primitve_as_string());
                 let autocorrect = Autocorrect.new(&dictionary);
                 if (autocorrect.get_best_match(&name) matches OptionStr::Some(result)) {
                     err = err.hint(&"similar type found: '" + result + "'");
@@ -965,8 +965,19 @@ struct SemanticChecker {
                         true
                     )
                 ) {
-                    ResultType::Err(e) {
-                        self.push_error(&e);
+                    ResultType::Err {
+                        let t = Type::Unknown;
+                        if (
+                            self.stack.declare_variable(
+                                &param.value.identifier.value,
+                                &t,
+                                &param.value.identifier.span
+                            ) matches ResultSem::Err(err)
+                        ) {
+                            self.push_error(&err);
+                        } else {
+                            self.identifier_hover(&t, &param.value.identifier);
+                        }
                     },
                     ResultType::Ok(t) {
                         if (
@@ -2839,13 +2850,13 @@ struct SemanticChecker {
                     }
                     if (!present) {
                         let fields_count = node.value.fields.size();
-                        let startPos = node.value.identifier.span.end;
+                        let start_pos = node.value.identifier.span.end;
                         if (fields_count > 0) {
-                            startPos = node.value.fields[fields_count - 1].span.end;
+                            start_pos = node.value.fields[fields_count - 1].span.end;
                         }
-                        let endPos = startPos.clone();
-                        endPos.column += 1;
-                        endPos.offset += 1;
+                        let end_pos = start_pos.clone();
+                        end_pos.column += 1;
+                        end_pos.offset += 1;
                         self.push_error(
                             &SemanticCheckerError.at(
                                 ErrorSeverity::HIGH,
@@ -2854,7 +2865,7 @@ struct SemanticChecker {
                                     + "` in initializer of struct `"
                                     + struct_name
                                     + "`.",
-                                Span.new(&startPos, &endPos)
+                                Span.new(&start_pos, &end_pos)
                             )
                         );
                     }
@@ -3133,10 +3144,10 @@ struct SemanticChecker {
                 let parameter_passed_by = std_fn.passed_by[i].debug();
 
                 if (argument_passed_by != parameter_passed_by) {
-                    let startPos = call.arguments[i].span.start.clone();
-                    let endPos = startPos.clone();
-                    startPos.column -= 1;
-                    startPos.offset -= 1;
+                    let start_pos = call.arguments[i].span.start.clone();
+                    let end_pos = start_pos.clone();
+                    start_pos.column -= 1;
+                    start_pos.offset -= 1;
                     self.push_error(
                         &SemanticCheckerError.at(
                             ErrorSeverity::HIGH,
@@ -3144,7 +3155,7 @@ struct SemanticChecker {
                                 &name,
                                 &call.arguments[i].value.passed_by
                             ),
-                            Span.new(&startPos, &endPos)
+                            Span.new(&start_pos, &end_pos)
                         )
                     );
                 }
@@ -3249,20 +3260,45 @@ struct SemanticChecker {
                 lift "Method";
             };
 
-            self.push_error(
-                &SemanticCheckerError.at(
-                    ErrorSeverity::HIGH,
-                    call_type_text
-                        + " '"
-                        + name
-                        + "' expects "
-                        + parameters.size() as str
-                        + " argument(s), got "
-                        + arguments.size() as str
-                        + ".",
-                    span
-                )
-            );
+            if (arguments.size() > parameters.size()) {
+                let start_arg = parameters.size();
+                for (let i = start_arg; i < arguments.size(); i += 1) {
+                    self.push_error(
+                        &SemanticCheckerError.at(
+                            ErrorSeverity::HIGH,
+                            call_type_text
+                                + " '"
+                                + name
+                                + "' expects "
+                                + parameters.size() as str
+                                + " argument(s), got "
+                                + arguments.size() as str
+                                + ".",
+                            arguments[i].span
+                        )
+                    );
+                }
+            } else if (arguments.size() < parameters.size()) {
+                let end_pos = span.end;
+                let start_pos = end_pos.clone();
+                start_pos.column -= 1;
+                start_pos.offset -= 1;
+
+                self.push_error(
+                    &SemanticCheckerError.at(
+                        ErrorSeverity::HIGH,
+                        call_type_text
+                            + " '"
+                            + name
+                            + "' expects "
+                            + parameters.size() as str
+                            + " argument(s), got "
+                            + arguments.size() as str
+                            + ".",
+                        Span.new(&start_pos, &end_pos)
+                    )
+                );
+            }
         }
 
         let n = arguments.size();
@@ -3274,49 +3310,44 @@ struct SemanticChecker {
             self.visit_expression(&program, &arguments[i].value.value);
 
             let actual = self.read_last();
-            match (
+            if (
                 self.resolve_type(
                     &program,
                     &parameters[i].value.parameter_type.value,
-                    &parameters[i].span,
-                    true
-                )
+                    &parameters[i].value.parameter_type.span,
+                    false
+                ) matches ResultType::Ok(expected)
             ) {
-                ResultType::Err(e) {
-                    self.push_error(&e);
-                },
-                ResultType::Ok(expected) {
-                    if (!expected.compatible(&actual)) {
-                        self.push_error(
-                            &SemanticCheckerError.expected_found(
-                                ErrorSeverity::HIGH,
-                                "Argument type mismatch in call to '" + name + "'.",
-                                expected.to_string(),
-                                actual.to_string(),
-                                arguments[i].span
-                            )
-                        );
-                    }
+                if (!expected.compatible(&actual)) {
+                    self.push_error(
+                        &SemanticCheckerError.expected_found(
+                            ErrorSeverity::HIGH,
+                            "Argument type mismatch in call to '" + name + "'.",
+                            expected.to_string(),
+                            actual.to_string(),
+                            arguments[i].span
+                        )
+                    );
+                }
 
-                    let argument_passed_by = arguments[i].value.passed_by.debug();
-                    let parameter_passed_by = parameters[i].value.passed_by.debug();
+                let argument_passed_by = arguments[i].value.passed_by.debug();
+                let parameter_passed_by = parameters[i].value.passed_by.debug();
 
-                    if (argument_passed_by != parameter_passed_by) {
-                        let startPos = arguments[i].span.start.clone();
-                        let endPos = startPos.clone();
-                        startPos.column -= 1;
-                        startPos.offset -= 1;
-                        self.push_error(
-                            &SemanticCheckerError.at(
-                                ErrorSeverity::HIGH,
-                                SemanticChecker.create_argument_passed_by_mismatch_error_message(
-                                    &name,
-                                    &arguments[i].value.passed_by
-                                ),
-                                Span.new(&startPos, &endPos)
-                            )
-                        );
-                    }
+                if (argument_passed_by != parameter_passed_by) {
+                    let start_pos = arguments[i].span.start.clone();
+                    let end_pos = start_pos.clone();
+                    start_pos.column -= 1;
+                    start_pos.offset -= 1;
+                    self.push_error(
+                        &SemanticCheckerError.at(
+                            ErrorSeverity::HIGH,
+                            SemanticChecker.create_argument_passed_by_mismatch_error_message(
+                                &name,
+                                &arguments[i].value.passed_by
+                            ),
+                            Span.new(&start_pos, &end_pos)
+                        )
+                    );
                 }
             }
         }

@@ -20,6 +20,29 @@ enum Type derives Debug, Clone {
     Unresolved(str),
     Unknown
 
+    fn primitve_as_string(): str[] {
+        let primitives = [
+            Type::Bool,
+            Type::Str,
+            Type::Char,
+            Type::I8,
+            Type::I16,
+            Type::I32,
+            Type::I64,
+            Type::U8,
+            Type::U16,
+            Type::U32,
+            Type::U64,
+            Type::F64
+        ];
+
+        let as_str: str[] = [];
+        for (let i = 0; i < primitives.size(); i += 1) {
+            as_str.push(primitives[i].to_string());
+        }
+        return as_str;
+    }
+
     fn to_string(self): str {
         match (self) {
             Type::Bool {

@@ -182,6 +182,13 @@ enum Type derives Debug, Clone {
             return true;
         }
 
+        if (self matches Type::Unknown) {
+            return true;
+        }
+        if (actual matches Type::Unknown) {
+            return true;
+        }
+
         if (self matches Type::Vector(ei)) {
             if (actual matches Type::Vector(ai)) {
                 if (ai matches Type::Void) {

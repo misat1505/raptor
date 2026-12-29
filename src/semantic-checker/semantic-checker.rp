@@ -304,7 +304,13 @@ struct SemanticChecker {
         }
     }
 
-    fn resolve_type(self, &Program program, &Type ty, &Span span): ResultType {
+    fn resolve_type(
+        self,
+        &Program program,
+        &Type ty,
+        &Span span,
+        bool generate_diagnostic
+    ): ResultType {
         match (ty) {
             Type::Unresolved(name) {
                 for (let i = 0; i < program.declared_types.size(); i += 1) {
@@ -336,11 +342,13 @@ struct SemanticChecker {
                     "Unknown type `" + name + "`.",
                     span
                 );
-                self.push_error(&err);
+                if (generate_diagnostic) {
+                    self.push_error(&err);
+                }
                 return ResultType::Err(err);
             },
             Type::Vector(inner) {
-                match (self.resolve_type(&program, &inner, &span)) {
+                match (self.resolve_type(&program, &inner, &span, generate_diagnostic)) {
                     ResultType::Err(e) {
                         return ResultType::Err(e);
                     },
@@ -502,9 +510,9 @@ struct SemanticChecker {
                 # hovers / definitions for the ones that exist.
                 for (let p = 0; p < sig.parameters.size(); p += 1) {
                     let param_type = sig.parameters[p].value.parameter_type;
-                    self.resolve_type(&program, &param_type.value, &param_type.span);
+                    self.resolve_type(&program, &param_type.value, &param_type.span, true);
                 }
-                self.resolve_type(&program, &sig.return_type.value, &sig.return_type.span);
+                self.resolve_type(&program, &sig.return_type.value, &sig.return_type.span, true);
             }
         }
     }
@@ -749,7 +757,8 @@ struct SemanticChecker {
                 self.resolve_type(
                     &program,
                     &function.value.return_type.value,
-                    &function.value.return_type.span
+                    &function.value.return_type.span,
+                    true
                 ) matches ResultType::Ok(rt)
             ) {
                 # rewrite not persisted; track current function for return checks
@@ -765,7 +774,8 @@ struct SemanticChecker {
                     self.resolve_type(
                         &program,
                         &param.value.parameter_type.value,
-                        &param.value.parameter_type.span
+                        &param.value.parameter_type.span,
+                        true
                     ) matches ResultType::Ok(t)
                 ) {
                     if (
@@ -795,11 +805,16 @@ struct SemanticChecker {
             match (program.declared_types[i].value) {
                 DeclaredType::Struct(s) {
                     for (let m = 0; m < s.members.size(); m += 1) {
-                        self.resolve_type(
-                            &program,
-                            &s.members[m].value.member_type.value,
-                            &s.members[m].value.member_type.span
-                        );
+                        if (
+                            self.resolve_type(
+                                &program,
+                                &s.members[m].value.member_type.value,
+                                &s.members[m].value.member_type.span,
+                                true
+                            ) matches ResultType::Err
+                        ) {
+                            s.members[m].value.member_type.value = Type::Unknown;
+                        }
                     }
                     self.check_type_methods(
                         &program,
@@ -818,7 +833,16 @@ struct SemanticChecker {
                 DeclaredType::Enum(e) {
                     for (let m = 0; m < e.members.size(); m += 1) {
                         if (e.members[m].value.member_type matches OptionTypeNode::Some(tn)) {
-                            self.resolve_type(&program, &tn.value, &tn.span);
+                            if (
+                                self.resolve_type(
+                                    &program,
+                                    &tn.value,
+                                    &tn.span,
+                                    true
+                                ) matches ResultType::Err
+                            ) {
+                                tn.value = Type::Unknown;
+                            }
                         }
                     }
                     self.check_type_methods(
@@ -873,7 +897,8 @@ struct SemanticChecker {
                 self.resolve_type(
                     &program,
                     &method.value.return_type.value,
-                    &method.value.return_type.span
+                    &method.value.return_type.span,
+                    true
                 )
             ) {
                 ResultType::Err(e) {
@@ -892,7 +917,7 @@ struct SemanticChecker {
             }
 
             if (method.value.self_identifier matches OptionIdentifierNode::Some(self_node)) {
-                match (self.resolve_type(&program, &self_type, &self_span)) {
+                match (self.resolve_type(&program, &self_type, &self_span, true)) {
                     ResultType::Err(e) {
                         self.push_error(&e);
                     },
@@ -920,7 +945,8 @@ struct SemanticChecker {
                     self.resolve_type(
                         &program,
                         &param.value.parameter_type.value,
-                        &param.value.parameter_type.span
+                        &param.value.parameter_type.span,
+                        true
                     )
                 ) {
                     ResultType::Err(e) {
@@ -1240,7 +1266,7 @@ struct SemanticChecker {
         let value_ty = self.read_last();
         let final_ty = value_ty;
         if (decl.var_type matches OptionTypeNode::Some(tn)) {
-            match (self.resolve_type(&program, &tn.value, &tn.span)) {
+            match (self.resolve_type(&program, &tn.value, &tn.span, true)) {
                 ResultType::Err(e) {
                     self.push_error(&e);
                 },
@@ -1334,6 +1360,7 @@ struct SemanticChecker {
                                 Type::Str {
                                     current = Type::Char;
                                 },
+                                Type::Unknown {},
                                 rest {
                                     self.push_error(
                                         &SemanticCheckerError.at(
@@ -1697,7 +1724,18 @@ struct SemanticChecker {
                                     found_variant = true;
                                     match (ed.members[v].value.member_type) {
                                         OptionTypeNode::Some(tn) {
-                                            payload_ty = tn.value;
+                                            if (
+                                                self.resolve_type(
+                                                    &program,
+                                                    &tn.value,
+                                                    &tn.span,
+                                                    false
+                                                ) matches ResultType::Ok(t)
+                                            ) {
+                                                payload_ty = t;
+                                            } else {
+                                                payload_ty = Type::Unknown;
+                                            }
                                         },
                                         OptionTypeNode::None {
                                             self.push_error(
@@ -1734,11 +1772,13 @@ struct SemanticChecker {
 
                                 self.push_error(&error);
 
-                                if (self.stack.declare_variable(
-                                    &bind.value,
-                                    &Type::Unknown,
-                                    &bind.span
-                                ) matches ResultSem::Err(e)) {
+                                if (
+                                    self.stack.declare_variable(
+                                        &bind.value,
+                                        &Type::Unknown,
+                                        &bind.span
+                                    ) matches ResultSem::Err(e)
+                                ) {
                                     self.push_error(&e);
                                 }
                             } else if (
@@ -1795,16 +1835,14 @@ struct SemanticChecker {
                     }
                 }
             }
-        } else {
-            if (scrutinee not matches Type::Unknown) {
-                self.push_error(
-                    &SemanticCheckerError.at(
-                        ErrorSeverity::HIGH,
-                        "Match requires an enum scrutinee, got '" + scrutinee.to_string() + "'.",
-                        m.expression.span
-                    )
-                );
-            }
+        } else if (scrutinee not matches Type::Unknown) {
+            self.push_error(
+                &SemanticCheckerError.at(
+                    ErrorSeverity::HIGH,
+                    "Match requires an enum scrutinee, got '" + scrutinee.to_string() + "'.",
+                    m.expression.span
+                )
+            );
         }
 
         if (m.rest_arm matches OptionBlockNode::Some(b)) {
@@ -1886,7 +1924,7 @@ struct SemanticChecker {
             Expression::Casting(c) {
                 self.visit_expression(&program, &c.value);
                 let from_ty = self.read_last();
-                match (self.resolve_type(&program, &c.to_type.value, &c.to_type.span)) {
+                match (self.resolve_type(&program, &c.to_type.value, &c.to_type.span, true)) {
                     ResultType::Err(e) {
                         self.push_error(&e);
                     },
@@ -2009,7 +2047,7 @@ struct SemanticChecker {
             self.method_call_hover(&type_name, &method, &mc.field.span);
             self.push_definition(&mc.field.span, &method_node.span);
 
-            match (self.resolve_type(&program, &method.return_type.value, &span)) {
+            match (self.resolve_type(&program, &method.return_type.value, &span, true)) {
                 ResultType::Ok(return_type) {
                     self.set_last(&return_type);
                 },
@@ -2074,7 +2112,8 @@ struct SemanticChecker {
                                 self.resolve_type(
                                     &program,
                                     &method.return_type.value,
-                                    &span
+                                    &span,
+                                    true
                                 ) matches ResultType::Ok(return_type)
                             ) {
                                 self.set_last(&return_type);
@@ -2152,7 +2191,8 @@ struct SemanticChecker {
                                 self.resolve_type(
                                     &program,
                                     &method.return_type.value,
-                                    &span
+                                    &span,
+                                    true
                                 ) matches ResultType::Ok(return_type)
                             ) {
                                 self.set_last(&return_type);
@@ -2239,7 +2279,8 @@ struct SemanticChecker {
                                 self.resolve_type(
                                     &program,
                                     &method.return_type.value,
-                                    &span
+                                    &span,
+                                    true
                                 ) matches ResultType::Ok(return_type)
                             ) {
                                 self.set_last(&return_type);
@@ -2317,7 +2358,8 @@ struct SemanticChecker {
                                 self.resolve_type(
                                     &program,
                                     &method.return_type.value,
-                                    &span
+                                    &span,
+                                    true
                                 ) matches ResultType::Ok(return_type)
                             ) {
                                 self.set_last(&return_type);
@@ -2516,7 +2558,8 @@ struct SemanticChecker {
                                 self.resolve_type(
                                     &program,
                                     &s.members[m].value.member_type.value,
-                                    &fa.field.span
+                                    &fa.field.span,
+                                    true
                                 )
                             ) {
                                 ResultType::Err(e) {
@@ -2608,6 +2651,7 @@ struct SemanticChecker {
             Type::Str {
                 self.set_last(&Type::Char);
             },
+            Type::Unknown {},
             rest {
                 self.push_error(
                     &SemanticCheckerError.at(
@@ -2718,7 +2762,7 @@ struct SemanticChecker {
                     } else {
                         self.visit_expression(&program, &field.value.value);
                         let actual = self.read_last();
-                        match (self.resolve_type(&program, &expected, &field.span)) {
+                        match (self.resolve_type(&program, &expected, &field.span, true)) {
                             ResultType::Err(e) {
                                 self.push_error(&e);
                             },
@@ -2873,7 +2917,7 @@ struct SemanticChecker {
                             OptionExpressionNode::Some(expr) {
                                 self.visit_expression(&program, &expr);
                                 let actual = self.read_last();
-                                match (self.resolve_type(&program, &tn.value, &expr.span)) {
+                                match (self.resolve_type(&program, &tn.value, &expr.span, true)) {
                                     ResultType::Err(e) {
                                         self.push_error(&e);
                                     },
@@ -2974,7 +3018,7 @@ struct SemanticChecker {
                 &span,
                 &CallType::Function
             );
-            match (self.resolve_type(&program, &fd.return_type.value, &fd.return_type.span)) {
+            match (self.resolve_type(&program, &fd.return_type.value, &fd.return_type.span, true)) {
                 ResultType::Err(e) {
                     self.push_error(&e);
                 },
@@ -3006,7 +3050,7 @@ struct SemanticChecker {
                 self.visit_expression(&program, &call.arguments[i].value.value);
                 self.read_last();
             }
-            match (self.resolve_type(&program, &extern_ret, &span)) {
+            match (self.resolve_type(&program, &extern_ret, &span, true)) {
                 ResultType::Err(e) {
                     self.push_error(&e);
                 },
@@ -3040,10 +3084,7 @@ struct SemanticChecker {
                                 + ", got "
                                 + argument_passed_by
                                 + ".",
-                            Span.new(
-                                &call.arguments[i].span.start,
-                                &call.arguments[i].span.start
-                            )
+                            Span.new(&call.arguments[i].span.start, &call.arguments[i].span.start)
                         )
                     );
                 }
@@ -3161,7 +3202,8 @@ struct SemanticChecker {
                 self.resolve_type(
                     &program,
                     &parameters[i].value.parameter_type.value,
-                    &parameters[i].span
+                    &parameters[i].span,
+                    true
                 )
             ) {
                 ResultType::Err(e) {
@@ -3194,10 +3236,7 @@ struct SemanticChecker {
                                     + ", got "
                                     + argument_passed_by
                                     + ".",
-                                Span.new(
-                                    &arguments[i].span.start,
-                                    &arguments[i].span.start
-                                )
+                                Span.new(&arguments[i].span.start, &arguments[i].span.start)
                             )
                         );
                     }

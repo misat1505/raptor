@@ -339,9 +339,16 @@ struct SemanticChecker {
 
                 let err = SemanticCheckerError.at(
                     ErrorSeverity::HIGH,
-                    "Unknown type `" + name + "`.",
+                    "Unknown type '" + name + "'.",
                     span
                 );
+                let dictionary = SemanticChecker.collect_all_struct_names(&program);
+                dictionary.ext(&SemanticChecker.collect_all_enum_names(&program));
+                let autocorrect = Autocorrect.new(&dictionary);
+                if (autocorrect.get_best_match(&name) matches OptionStr::Some(result)) {
+                    err = err.hint(&"similar type found: '" + result + "'");
+                }
+
                 if (generate_diagnostic) {
                     self.push_error(&err);
                 }
@@ -765,6 +772,8 @@ struct SemanticChecker {
                 let fd = function.value;
                 fd.return_type = TypeNode { value: rt, span: function.value.return_type.span };
                 self.current_function = OptionFunctionDeclaration::Some(fd);
+            } else {
+                self.current_function = OptionFunctionDeclaration::Some(function.value);
             }
 
             for (let p = 0; p < function.value.parameters.size(); p += 1) {
@@ -901,8 +910,15 @@ struct SemanticChecker {
                     true
                 )
             ) {
-                ResultType::Err(e) {
-                    self.push_error(&e);
+                ResultType::Err {
+                    let fd = FunctionDeclaration {
+                        identifier: method.value.identifier,
+                        parameters: method.value.parameters,
+                        return_type: method.value.return_type,
+                        block: method.value.block
+                    };
+
+                    self.current_function = OptionFunctionDeclaration::Some(fd);
                 },
                 ResultType::Ok(rt) {
                     let fd = FunctionDeclaration {
@@ -2707,6 +2723,8 @@ struct SemanticChecker {
                     error = error.hint(&"struct with similar name found: '" + result + "'");
                 }
                 self.push_error(&error);
+                self.set_last(&Type::Unknown);
+                return;
             },
             OptionStructDeclaration::Some(s) {
                 for (let di = 0; di < program.declared_types.size(); di += 1) {
@@ -2761,6 +2779,7 @@ struct SemanticChecker {
                         }
 
                         self.push_error(&error);
+                        self.visit_expression(&program, &field.value.value);
                     } else {
                         self.visit_expression(&program, &field.value.value);
                         let actual = self.read_last();
@@ -2799,6 +2818,10 @@ struct SemanticChecker {
                         }
                     }
                     if (!present) {
+                        let startPos = node.value.fields[node.value.fields.size() - 1].span.end.clone();
+                        let endPos = startPos.clone();
+                        endPos.column += 1;
+                        endPos.offset += 1;
                         self.push_error(
                             &SemanticCheckerError.at(
                                 ErrorSeverity::HIGH,
@@ -2807,7 +2830,7 @@ struct SemanticChecker {
                                     + "` in initializer of struct `"
                                     + struct_name
                                     + "`.",
-                                node.span
+                                Span.new(&startPos, &endPos)
                             )
                         );
                     }
@@ -2834,6 +2857,11 @@ struct SemanticChecker {
                 }
 
                 self.push_error(&error);
+
+                if (el.variant_value matches OptionExpressionNode::Some(variant_value)) {
+                    self.visit_expression(&program, &variant_value);
+                    self.set_last(&Type::Unknown);
+                }
             },
             OptionEnumDeclaration::Some(ed) {
                 let found = false;
@@ -2864,6 +2892,11 @@ struct SemanticChecker {
                     }
 
                     self.push_error(&error);
+
+                    if (el.variant_value matches OptionExpressionNode::Some(variant_value)) {
+                        self.visit_expression(&program, &variant_value);
+                        self.set_last(&Type::Unknown);
+                    }
                     return;
                 }
 
@@ -3076,6 +3109,10 @@ struct SemanticChecker {
                 let parameter_passed_by = std_fn.passed_by[i].debug();
 
                 if (argument_passed_by != parameter_passed_by) {
+                    let startPos = call.arguments[i].span.start.clone();
+                    let endPos = startPos.clone();
+                    startPos.column -= 1;
+                    startPos.offset -= 1;
                     self.push_error(
                         &SemanticCheckerError.at(
                             ErrorSeverity::HIGH,
@@ -3083,7 +3120,7 @@ struct SemanticChecker {
                                 &name,
                                 &call.arguments[i].value.passed_by
                             ),
-                            Span.new(&call.arguments[i].span.start, &call.arguments[i].span.start)
+                            Span.new(&startPos, &endPos)
                         )
                     );
                 }
@@ -3241,6 +3278,10 @@ struct SemanticChecker {
                     let parameter_passed_by = parameters[i].value.passed_by.debug();
 
                     if (argument_passed_by != parameter_passed_by) {
+                        let startPos = arguments[i].span.start.clone();
+                        let endPos = startPos.clone();
+                        startPos.column -= 1;
+                        startPos.offset -= 1;
                         self.push_error(
                             &SemanticCheckerError.at(
                                 ErrorSeverity::HIGH,
@@ -3248,7 +3289,7 @@ struct SemanticChecker {
                                     &name,
                                     &arguments[i].value.passed_by
                                 ),
-                                Span.new(&arguments[i].span.start, &arguments[i].span.start)
+                                Span.new(&startPos, &endPos)
                             )
                         );
                     }

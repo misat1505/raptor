@@ -1435,15 +1435,17 @@ struct SemanticChecker {
                                     }
                                 }
                             } else {
-                                self.push_error(
-                                    &SemanticCheckerError.at(
-                                        ErrorSeverity::HIGH,
-                                        "Cannot access field on type '"
-                                            + current.to_string()
-                                            + "'.",
-                                        field.span
-                                    )
-                                );
+                                if (current not matches Type::Unknown) {
+                                    self.push_error(
+                                        &SemanticCheckerError.at(
+                                            ErrorSeverity::HIGH,
+                                            "Cannot access field on type '"
+                                                + current.to_string()
+                                                + "'.",
+                                            field.span
+                                        )
+                                    );
+                                }
                                 return;
                             }
                         }
@@ -2595,7 +2597,7 @@ struct SemanticChecker {
                     }
                 }
             }
-        } else {
+        } else if (inst_ty not matches Type::Unknown) {
             self.push_error(
                 &SemanticCheckerError.at(
                     ErrorSeverity::HIGH,
@@ -3077,13 +3079,10 @@ struct SemanticChecker {
                     self.push_error(
                         &SemanticCheckerError.at(
                             ErrorSeverity::HIGH,
-                            "Argument passing mode mismatch in call to '"
-                                + name
-                                + "': expected "
-                                + parameter_passed_by
-                                + ", got "
-                                + argument_passed_by
-                                + ".",
+                            SemanticChecker.create_argument_passed_by_mismatch_error_message(
+                                &name,
+                                &call.arguments[i].value.passed_by
+                            ),
                             Span.new(&call.arguments[i].span.start, &call.arguments[i].span.start)
                         )
                     );
@@ -3131,6 +3130,22 @@ struct SemanticChecker {
             error = error.hint(&"similar function found: '" + result + "'");
         }
         self.push_error(&error);
+    }
+
+    fn create_argument_passed_by_mismatch_error_message(&str function_name, &PassedBy actual): str {
+        let message = if (actual matches PassedBy::Value) {
+            lift
+                "Argument passing mode mismatch in call to '"
+                    + function_name
+                    + "': expected an argument passed by reference, but got an argument passed by value. Hint: consider passing the argument by reference using '&'.";
+        } else {
+            lift
+                "Argument passing mode mismatch in call to '"
+                    + function_name
+                    + "': expected an argument passed by value, but got an argument passed by reference. Hint: consider removing '&' from the argument.";
+        };
+
+        return message;
     }
 
     fn collect_all_function_names(self, &Program program): str[] {
@@ -3229,13 +3244,10 @@ struct SemanticChecker {
                         self.push_error(
                             &SemanticCheckerError.at(
                                 ErrorSeverity::HIGH,
-                                "Argument passing mode mismatch in call to '"
-                                    + name
-                                    + "': expected "
-                                    + parameter_passed_by
-                                    + ", got "
-                                    + argument_passed_by
-                                    + ".",
+                                SemanticChecker.create_argument_passed_by_mismatch_error_message(
+                                    &name,
+                                    &arguments[i].value.passed_by
+                                ),
                                 Span.new(&arguments[i].span.start, &arguments[i].span.start)
                             )
                         );

@@ -1773,9 +1773,10 @@ struct SemanticChecker {
                                                     "Variant '"
                                                         + arm.value.variant_name.value
                                                         + "' has no payload to bind.",
-                                                    arm.span
+                                                    bind.span
                                                 )
                                             );
+                                            payload_ty = Type::Unknown;
                                         }
                                     }
                                 }
@@ -1789,7 +1790,7 @@ struct SemanticChecker {
                                         + "' on enum '"
                                         + enum_name
                                         + "'.",
-                                    arm.value.variant_name.span
+                                    bind.span
                                 );
                                 if (
                                     autocorrect.get_best_match(
@@ -1864,14 +1865,143 @@ struct SemanticChecker {
                     }
                 }
             }
-        } else if (scrutinee not matches Type::Unknown) {
-            self.push_error(
-                &SemanticCheckerError.at(
-                    ErrorSeverity::HIGH,
-                    "Match requires an enum scrutinee, got '" + scrutinee.to_string() + "'.",
-                    m.expression.span
-                )
-            );
+        } else {
+            if (scrutinee not matches Type::Unknown) {
+                self.push_error(
+                    &SemanticCheckerError.at(
+                        ErrorSeverity::HIGH,
+                        "Invalid match scrutinee type: '" + scrutinee.to_string() + "'.",
+                        m.expression.span
+                    )
+                );
+            }
+            for (let i = 0; i < m.match_arms.size(); i += 1) {
+                let arm = m.match_arms[i];
+                self.stack.push_scope();
+
+                if (
+                    SemanticChecker.lookup_enum(
+                        &program,
+                        &arm.value.enum_name.value
+                    ) matches OptionEnumDeclaration::Some(ed)
+                ) {
+                    # keep it like this, since we need the span of enum declaration
+                    # but lookup_enum returns EnumDeclaration, not EnumDeclarationNode
+                    for (let di = 0; di < program.declared_types.size(); di += 1) {
+                        if (program.declared_types[di].value matches DeclaredType::Enum(ee)) {
+                            if (ee.identifier.value == arm.value.enum_name.value) {
+                                self.push_definition(
+                                    &arm.value.enum_name.span,
+                                    &program.declared_types[di].span
+                                );
+                                self.enum_hover(
+                                    &arm.value.enum_name.value,
+                                    &arm.value.enum_name.span
+                                );
+                            }
+                        }
+                    }
+
+                    for (let vv = 0; vv < ed.members.size(); vv += 1) {
+                        if (ed.members[vv].value.identifier.value == arm.value.variant_name.value) {
+                            self.push_definition(
+                                &arm.value.variant_name.span,
+                                &ed.members[vv].span
+                            );
+                            let payload_txt = "";
+                            if (
+                                ed.members[vv].value.member_type matches OptionTypeNode::Some(ptn)
+                            ) {
+                                payload_txt = "(" + ptn.value.to_string() + ")";
+                            }
+                            let contents =
+                                "```raptor\nenum "
+                                    + arm.value.enum_name.value
+                                    + "::"
+                                    + arm.value.variant_name.value
+                                    + payload_txt
+                                    + "\n```";
+                            if (self.in_focus(&arm.value.variant_name.span)) {
+                                self.hovers.push(
+                                    HoverInfo { span: arm.value.variant_name.span, contents }
+                                );
+                            }
+
+                            if (arm.value.variant_value matches OptionIdentifierNode::Some(bind)) {
+                                let payload_ty = Type::Void;
+                                match (ed.members[vv].value.member_type) {
+                                    OptionTypeNode::Some(tn) {
+                                        let resolved_type = self.resolve_type(
+                                            &program,
+                                            &tn.value,
+                                            &tn.span,
+                                            false
+                                        );
+                                        if (resolved_type matches ResultType::Ok(t)) {
+                                            payload_ty = t;
+                                        } else {
+                                            payload_ty = Type::Unknown;
+                                        }
+                                    },
+                                    OptionTypeNode::None {
+                                        self.push_error(
+                                            &SemanticCheckerError.at(
+                                                ErrorSeverity::HIGH,
+                                                "Variant '"
+                                                    + arm.value.variant_name.value
+                                                    + "' has no payload to bind.",
+                                                bind.span
+                                            )
+                                        );
+                                        payload_ty = Type::Unknown;
+                                    }
+                                }
+
+                                let declare_var_result = self.stack.declare_variable(
+                                    &bind.value,
+                                    &payload_ty,
+                                    &bind.span
+                                );
+                                if (declare_var_result matches ResultSem::Err(e)) {
+                                    self.push_error(&e);
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    let autocorrect = Autocorrect.new(
+                        &SemanticChecker.collect_all_enum_names(&program)
+                    );
+                    let error = SemanticCheckerError.at(
+                        ErrorSeverity::HIGH,
+                        "Match arm requires an enum, got '" + arm.value.enum_name.value + "'.",
+                        arm.value.enum_name.span
+                    );
+                    if (
+                        autocorrect.get_best_match(
+                            &arm.value.enum_name.value
+                        ) matches OptionStr::Some(result)
+                    ) {
+                        error = error.hint(&"similar enum found: '" + result + "'");
+                    }
+                    self.push_error(&error);
+
+                    if (arm.value.variant_value matches OptionIdentifierNode::Some(bind)) {
+                        let declare_var_result = self.stack.declare_variable(
+                            &bind.value,
+                            &Type::Unknown,
+                            &bind.span
+                        );
+                        if (declare_var_result matches ResultSem::Err(e)) {
+                            self.push_error(&e);
+                        }
+                    }
+                }
+
+                self.visit_block(&program, &arm.value.block);
+                self.unused_warn();
+                self.stack.pop_scope();
+            }
         }
 
         if (m.rest_arm matches OptionBlockNode::Some(b)) {
@@ -1985,7 +2115,7 @@ struct SemanticChecker {
                 self.check_struct_literal(&program, &sl);
             },
             Expression::EnumLiteral(el) {
-                self.check_enum_literal(&program, &el, &expression.span);
+                self.check_enum_literal(&program, &el);
             },
             Expression::MethodCall(mc) {
                 self.check_method_call(&program, &mc, &expression.span);
@@ -2137,17 +2267,20 @@ struct SemanticChecker {
                             self.method_call_hover(&instance_name, &method, &mc.field.span);
                             self.push_definition(&mc.field.span, &method_definition_span);
 
-                            if (
-                                self.resolve_type(
-                                    &program,
-                                    &method.return_type.value,
-                                    &span,
-                                    true
-                                ) matches ResultType::Ok(return_type)
-                            ) {
-                                self.set_last(&return_type);
-                                return;
-                            }
+                            let resolved_type = self.resolve_type(
+                                &program,
+                                &method.return_type.value,
+                                &span,
+                                false
+                            );
+                            let t = if (resolved_type matches ResultType::Ok(return_type)) {
+                                lift return_type;
+                            } else {
+                                lift Type::Unknown;
+                            };
+
+                            self.set_last(&t);
+                            return;
                         }
                         if (!method_found) {
                             let autocorrect = Autocorrect.new(
@@ -2216,17 +2349,20 @@ struct SemanticChecker {
                             self.method_call_hover(&instance_name, &method, &mc.field.span);
                             self.push_definition(&mc.field.span, &method_definition_span);
 
-                            if (
-                                self.resolve_type(
-                                    &program,
-                                    &method.return_type.value,
-                                    &span,
-                                    true
-                                ) matches ResultType::Ok(return_type)
-                            ) {
-                                self.set_last(&return_type);
-                                return;
-                            }
+                            let resolved_type = self.resolve_type(
+                                &program,
+                                &method.return_type.value,
+                                &span,
+                                false
+                            );
+                            let t = if (resolved_type matches ResultType::Ok(return_type)) {
+                                lift return_type;
+                            } else {
+                                lift Type::Unknown;
+                            };
+
+                            self.set_last(&t);
+                            return;
                         }
                         if (!method_found) {
                             let autocorrect = Autocorrect.new(&enum_declaration.get_method_names());
@@ -2304,17 +2440,20 @@ struct SemanticChecker {
                             self.method_call_hover(&instance_name, &method, &mc.field.span);
                             self.push_definition(&mc.field.span, &method_definition_span);
 
-                            if (
-                                self.resolve_type(
-                                    &program,
-                                    &method.return_type.value,
-                                    &span,
-                                    true
-                                ) matches ResultType::Ok(return_type)
-                            ) {
-                                self.set_last(&return_type);
-                                return;
-                            }
+                            let resolved_type = self.resolve_type(
+                                &program,
+                                &method.return_type.value,
+                                &span,
+                                false
+                            );
+                            let t = if (resolved_type matches ResultType::Ok(return_type)) {
+                                lift return_type;
+                            } else {
+                                lift Type::Unknown;
+                            };
+
+                            self.set_last(&t);
+                            return;
                         }
                         if (!method_found) {
                             let autocorrect = Autocorrect.new(
@@ -2383,17 +2522,20 @@ struct SemanticChecker {
                                 &CallType::Method
                             );
 
-                            if (
-                                self.resolve_type(
-                                    &program,
-                                    &method.return_type.value,
-                                    &span,
-                                    true
-                                ) matches ResultType::Ok(return_type)
-                            ) {
-                                self.set_last(&return_type);
-                                return;
-                            }
+                            let resolved_type = self.resolve_type(
+                                &program,
+                                &method.return_type.value,
+                                &span,
+                                false
+                            );
+                            let t = if (resolved_type matches ResultType::Ok(return_type)) {
+                                lift return_type;
+                            } else {
+                                lift Type::Unknown;
+                            };
+
+                            self.set_last(&t);
+                            return;
                         }
                         if (!method_found) {
                             let autocorrect = Autocorrect.new(&enum_declaration.get_method_names());
@@ -2875,7 +3017,7 @@ struct SemanticChecker {
         }
     }
 
-    fn check_enum_literal(self, &Program program, &EnumLiteralExpression el, &Span span): void {
+    fn check_enum_literal(self, &Program program, &EnumLiteralExpression el): void {
         let enum_name = el.enum_name.value;
         match (SemanticChecker.lookup_enum(&program, &enum_name)) {
             OptionEnumDeclaration::None {
@@ -2970,6 +3112,10 @@ struct SemanticChecker {
                     OptionTypeNode::Some(tn) {
                         match (el.variant_value) {
                             OptionExpressionNode::None {
+                                let start_pos = el.variant_name.span.end;
+                                let end_pos = start_pos.clone();
+                                end_pos.column += 1;
+                                end_pos.offset += 1;
                                 self.push_error(
                                     &SemanticCheckerError.at(
                                         ErrorSeverity::HIGH,
@@ -2980,7 +3126,7 @@ struct SemanticChecker {
                                             + "' expected value of type '"
                                             + tn.value.to_string()
                                             + "'.",
-                                        span
+                                        Span.new(&start_pos, &end_pos)
                                     )
                                 );
                             },
@@ -3028,7 +3174,7 @@ struct SemanticChecker {
                                         + "' doesn't expect any value. Provided '"
                                         + actual.to_string()
                                         + "'.",
-                                    el.enum_name.span
+                                    expr.span
                                 )
                             );
                         }

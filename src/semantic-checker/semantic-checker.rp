@@ -1614,7 +1614,7 @@ struct SemanticChecker {
                             "Return type mismatch.",
                             expected.to_string(),
                             actual.to_string(),
-                            span
+                            expr.span
                         )
                     );
                 }
@@ -2887,7 +2887,7 @@ struct SemanticChecker {
                             self.push_error(
                                 &SemanticCheckerError.at(
                                     ErrorSeverity::HIGH,
-                                    "Field `" + field_name + "` is specified more than once.",
+                                    "Field '" + field_name + "' is specified more than once.",
                                     field.value.identifier.span
                                 )
                             );
@@ -2920,7 +2920,7 @@ struct SemanticChecker {
                             self.push_error(
                                 &SemanticCheckerError.at(
                                     ErrorSeverity::HIGH,
-                                    "Field `" + field_name + "` is specified more than once.",
+                                    "Field '" + field_name + "' is specified more than once.",
                                     field.value.identifier.span
                                 )
                             );
@@ -2956,25 +2956,29 @@ struct SemanticChecker {
                     } else {
                         self.visit_expression(&program, &field.value.value);
                         let actual = self.read_last();
-                        match (self.resolve_type(&program, &expected, &field.span, true)) {
-                            ResultType::Err(e) {
-                                self.push_error(&e);
-                            },
-                            ResultType::Ok(exp) {
+                        if (actual not matches Type::Void) {
+                            # void error should be reported on visit_expression
+                            let resolved_type = self.resolve_type(
+                                &program,
+                                &expected,
+                                &field.span,
+                                true
+                            );
+                            if (resolved_type matches ResultType::Ok(exp)) {
                                 if (!exp.compatible(&actual)) {
                                     self.push_error(
                                         &SemanticCheckerError.expected_found(
                                             ErrorSeverity::HIGH,
-                                            "Cannot assign a value of type `"
+                                            "Cannot assign a value of type '"
                                                 + actual.to_string()
-                                                + "` to field `"
+                                                + "' to field '"
                                                 + field_name
-                                                + "` of struct `"
+                                                + "' of struct '"
                                                 + struct_name
-                                                + "`.",
+                                                + "'.",
                                             exp.to_string(),
                                             actual.to_string(),
-                                            field.span
+                                            field.value.value.span
                                         )
                                     );
                                 }
@@ -3002,11 +3006,11 @@ struct SemanticChecker {
                         self.push_error(
                             &SemanticCheckerError.at(
                                 ErrorSeverity::HIGH,
-                                "Missing field `"
+                                "Missing field '"
                                     + expected_name
-                                    + "` in initializer of struct `"
+                                    + "' in initializer of struct '"
                                     + struct_name
-                                    + "`.",
+                                    + "'.",
                                 Span.new(&start_pos, &end_pos)
                             )
                         );

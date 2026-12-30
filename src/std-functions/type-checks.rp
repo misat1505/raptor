@@ -212,9 +212,9 @@ struct StdTypeChecker {
                             ErrorSeverity::HIGH,
                             "Parameter "
                                 + (i + 1) as str
-                                + " of function `"
+                                + " of function '"
                                 + std_fn.name
-                                + "` has an incompatible type (expected '"
+                                + "' has an incompatible type (expected '"
                                 + std_fn.params[i].to_string()
                                 + "', got '"
                                 + arg_types[i].to_string()

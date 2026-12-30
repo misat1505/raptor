@@ -42,9 +42,9 @@ extend SemanticChecker {
                         ErrorSeverity::HIGH,
                         "Parameter "
                             + i as str
-                            + " of function `"
+                            + " of function '"
                             + std_fn.name
-                            + "` must be a variable, index, or field access when passed by reference.",
+                            + "' must be a variable, index, or field access when passed by reference.",
                         arg_spans[i]
                     ));
                 }

@@ -1,2 +1,2 @@
 compile: fail
-compile-stderr-contains: "Match requires an enum scrutinee, got 'i64'."
+compile-stderr-contains: "Invalid match scrutinee type: 'i64'."

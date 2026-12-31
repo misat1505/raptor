@@ -804,6 +804,58 @@ struct SemanticChecker {
             self.stack.pop_frame();
         }
 
+        for (let i = 0; i < program.extern_functions.size(); i += 1) {
+            let function = program.extern_functions[i];
+
+            # Language server: a function that lives in another file is not shown anywhere.
+            if (!self.in_focus(&function.value.identifier.span)) {
+                continue;
+            }
+
+            self.stack.push_frame();
+
+            self.resolve_type(
+                &program,
+                &function.value.return_type.value,
+                &function.value.return_type.span,
+                true
+            );
+
+            for (let p = 0; p < function.value.parameters.size(); p += 1) {
+                let param = function.value.parameters[p];
+                self.declared_type_info(&program, &param.value.parameter_type.value, &param.span);
+                let resolved_type = self.resolve_type(
+                    &program,
+                    &param.value.parameter_type.value,
+                    &param.value.parameter_type.span,
+                    true
+                );
+                if (resolved_type matches ResultType::Ok(t)) {
+                    let var_decl = self.stack.declare_variable(
+                        &param.value.identifier.value,
+                        &t,
+                        &param.value.identifier.span
+                    );
+                    if (var_decl matches ResultSem::Err(err)) {
+                        self.push_error(&err);
+                    } else {
+                        self.identifier_hover(&t, &param.value.identifier);
+                    }
+                } else {
+                    let var_decl = self.stack.declare_variable(
+                        &param.value.identifier.value,
+                        &Type::Unknown,
+                        &param.value.identifier.span
+                    );
+                    if (var_decl matches ResultSem::Err(err)) {
+                        self.push_error(&err);
+                    }
+                }
+            }
+
+            self.stack.pop_frame();
+        }
+
         self.check_interface_declarations(&program);
 
         # Validate declared types' member type references.

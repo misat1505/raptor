@@ -197,6 +197,32 @@ struct SemanticChecker {
         self.hovers.push(HoverInfo { span, contents });
     }
 
+    fn extern_function_hover(
+        self,
+        &str name,
+        &ParameterNode[] params,
+        &Type ret,
+        &Span span
+    ): void {
+        if (!self.in_focus(&span)) {
+            return;
+        }
+        let sig = "extern fn " + name + "(";
+        for (let i = 0; i < params.size(); i += 1) {
+            if (i > 0) {
+                sig = sig + ", ";
+            }
+            let p = params[i].value;
+            if (p.passed_by matches PassedBy::Reference) {
+                sig = sig + "&";
+            }
+            sig = sig + p.parameter_type.value.to_string() + " " + p.identifier.value;
+        }
+        sig = sig + "): " + ret.to_string();
+        let contents = "```raptor\n" + sig + "\n```";
+        self.hovers.push(HoverInfo { span, contents });
+    }
+
     fn method_call_hover(self, &str instance, &TypeMethod tm, &Span span): void {
         if (!self.in_focus(&span)) {
             return;
@@ -798,6 +824,13 @@ struct SemanticChecker {
                 }
             }
 
+            self.function_hover(
+                &function.value.identifier.value,
+                &function.value.parameters,
+                &function.value.return_type.value,
+                &function.value.identifier.span
+            );
+
             self.visit_block(&program, &function.value.block);
             self.unused_warn();
             self.current_function = OptionFunctionDeclaration::None;
@@ -852,6 +885,13 @@ struct SemanticChecker {
                     }
                 }
             }
+
+            self.extern_function_hover(
+                &function.value.identifier.value,
+                &function.value.parameters,
+                &function.value.return_type.value,
+                &function.value.identifier.span
+            );
 
             self.stack.pop_frame();
         }
@@ -1032,6 +1072,12 @@ struct SemanticChecker {
                     }
                 }
             }
+
+            self.method_call_hover(
+                &self_type.to_string(),
+                &method.value,
+                &method.value.identifier.span
+            );
 
             self.visit_block(&program, &method.value.block);
 
@@ -1841,6 +1887,8 @@ struct SemanticChecker {
                             ) {
                                 self.push_error(&e);
                             }
+
+                            self.identifier_hover(&payload_ty, &bind);
                         }
                         self.visit_block(&program, &arm.value.block);
                         self.unused_warn();
@@ -1900,12 +1948,8 @@ struct SemanticChecker {
                 let arm = m.match_arms[i];
                 self.stack.push_scope();
 
-                if (
-                    SemanticChecker.lookup_enum(
-                        &program,
-                        &arm.value.enum_name.value
-                    ) matches OptionEnumDeclaration::Some(ed)
-                ) {
+                let enum_lookup = SemanticChecker.lookup_enum(&program, &arm.value.enum_name.value);
+                if (enum_lookup matches OptionEnumDeclaration::Some(ed)) {
                     # keep it like this, since we need the span of enum declaration
                     # but lookup_enum returns EnumDeclaration, not EnumDeclarationNode
                     for (let di = 0; di < program.declared_types.size(); di += 1) {
@@ -3207,8 +3251,7 @@ struct SemanticChecker {
         }
 
         # Externs
-        let found_extern = false;
-        let extern_ret = Type::Void;
+        let found_extern_fn = OptionExternFunctionDeclarationNode::None;
         for (let i = 0; i < program.extern_functions.size(); i += 1) {
             let ef = program.extern_functions[i].value;
             let effective = ef.identifier.value;
@@ -3216,8 +3259,7 @@ struct SemanticChecker {
                 effective = a.value;
             }
             if (effective == name) {
-                found_extern = true;
-                extern_ret = ef.return_type.value;
+                found_extern_fn = OptionExternFunctionDeclarationNode::Some(program.extern_functions[i]);
             }
         }
 
@@ -3256,28 +3298,35 @@ struct SemanticChecker {
             return;
         }
 
-        if (found_extern) {
-            for (let ei = 0; ei < program.extern_functions.size(); ei += 1) {
-                let ef = program.extern_functions[ei].value;
-                let effective = ef.identifier.value;
-                if (ef.alias matches OptionIdentifierNode::Some(a)) {
-                    effective = a.value;
-                }
-                if (effective == name) {
-                    self.function_hover(
-                        &name,
-                        &ef.parameters,
-                        &ef.return_type.value,
-                        &call.identifier.span
-                    );
-                    self.push_definition(&call.identifier.span, &ef.identifier.span);
-                }
+        if (found_extern_fn matches OptionExternFunctionDeclarationNode::Some(ef_node)) {
+            let ef = ef_node.value;
+            let effective = ef.identifier.value;
+            if (ef.alias matches OptionIdentifierNode::Some(a)) {
+                effective = a.value;
             }
-            for (let i = 0; i < call.arguments.size(); i += 1) {
-                self.visit_expression(&program, &call.arguments[i].value.value);
-                self.read_last();
+            if (effective == name) {
+                self.function_hover(
+                    &name,
+                    &ef.parameters,
+                    &ef.return_type.value,
+                    &call.identifier.span
+                );
+                self.push_definition(&call.identifier.span, &ef.identifier.span);
             }
-            let resolved_type = self.resolve_type(&program, &extern_ret, &span, false);
+            self.check_arguments(
+                &program,
+                &call.arguments,
+                &ef.parameters,
+                &name,
+                &span,
+                &CallType::Function
+            );
+            let resolved_type = self.resolve_type(
+                &program,
+                &ef.return_type.value,
+                &ef.return_type.span,
+                false
+            );
             if (resolved_type matches ResultType::Ok(rt)) {
                 self.set_last(&rt);
             }

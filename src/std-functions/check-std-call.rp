@@ -51,7 +51,7 @@ extend SemanticChecker {
             }
         }
 
-        return StdTypeChecker.run_type_check(&std_fn, &collected_arg_types, &span);
+        return StdTypeChecker.run_type_check(&std_fn, &collected_arg_types, &arg_spans, &span);
     }
 
     fn is_valid_reference_expression(&Expression expression): bool {

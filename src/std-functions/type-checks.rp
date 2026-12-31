@@ -189,7 +189,12 @@ struct StdTypeChecker {
         ));
     }
 
-    fn run_type_check(&StdFunction std_fn, &Type[] arg_types, &Span span): ResultType {
+    fn run_type_check(
+        &StdFunction std_fn,
+        &Type[] arg_types,
+        &Span[] arg_spans,
+        &Span span
+    ): ResultType {
         match (std_fn.type_check_kind) {
             StdTypeCheckKind::None {
                 # Fixed params — pairwise compatible check.
@@ -219,7 +224,7 @@ struct StdTypeChecker {
                                 + "', got '"
                                 + arg_types[i].to_string()
                                 + "').",
-                            span
+                            arg_spans[i]
                         ));
                     }
                 }

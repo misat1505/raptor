@@ -2075,6 +2075,7 @@ struct SemanticChecker {
     }
 
     fn visit_expression(self, &Program program, &ExpressionNode expression): void {
+        self.last_result = OptionType::None;
         match (expression.value) {
             Expression::Literal(lit) {
                 self.visit_literal(&lit);
@@ -3335,11 +3336,52 @@ struct SemanticChecker {
 
         # Built-in std functions
         if (self.std_function_registry.lookup(&name) matches OptionStdFunction::Some(std_fn)) {
+            if (std_fn.passed_by.size() < call.arguments.size()) {
+                for (let i = std_fn.passed_by.size(); i < call.arguments.size(); i += 1) {
+                    self.push_error(
+                        &SemanticCheckerError.at(
+                            ErrorSeverity::HIGH,
+                            "Built-in function '"
+                                + name
+                                + "' expects "
+                                + std_fn.passed_by.size() as str
+                                + " arguments, but "
+                                + call.arguments.size() as str
+                                + " were given.",
+                            call.arguments[i].span
+                        )
+                    );
+                }
+                return;
+            } else if (std_fn.passed_by.size() > call.arguments.size()) {
+                let start_pos = call.identifier.span.end;
+                if (call.arguments.size() > 0) {
+                    start_pos = call.arguments[call.arguments.size() - 1].span.end;
+                }
+                let end_pos = start_pos.clone();
+                end_pos.column += 1;
+                end_pos.offset += 1;
+                self.push_error(
+                    &SemanticCheckerError.at(
+                        ErrorSeverity::HIGH,
+                        "Built-in function '"
+                            + name
+                            + "' expects "
+                            + std_fn.passed_by.size() as str
+                            + " arguments, but "
+                            + call.arguments.size() as str
+                            + " were given.",
+                        Span.new(&start_pos, &end_pos)
+                    )
+                );
+                return;
+            }
+
             let collected: Type[] = [];
             let arg_exprs: Expression[] = [];
             let arg_spans: Span[] = [];
 
-            for (let i = 0; i < call.arguments.size(); i += 1) {
+            for (let i = 0; i < std_fn.passed_by.size(); i += 1) {
                 self.visit_expression(&program, &call.arguments[i].value.value);
                 let t = self.read_last();
                 let argument_passed_by = call.arguments[i].value.passed_by.debug();
@@ -3368,15 +3410,14 @@ struct SemanticChecker {
             }
 
             if (collected.size() == call.arguments.size()) {
-                match (
-                    SemanticChecker.check_std_call(
-                        &collected,
-                        &arg_exprs,
-                        &arg_spans,
-                        &std_fn,
-                        &span
-                    )
-                ) {
+                let std_fn_call = SemanticChecker.check_std_call(
+                    &collected,
+                    &arg_exprs,
+                    &arg_spans,
+                    &std_fn,
+                    &span
+                );
+                match (std_fn_call) {
                     ResultType::Ok(rt) {
                         self.set_last(&rt);
                     },

@@ -184,7 +184,7 @@ struct ImportResolver {
         for (let i = 0; i < program.functions.size(); i += 1) {
             let function = program.functions[i];
             let name = function.value.identifier.value;
-            let collision = ImportResolver.check_collision(&name, &function.span, &merged);
+            let collision = ImportResolver.check_collision(&name, &function.value.identifier.span, &merged);
             if (collision matches ResultUnit::Err(err)) {
                 return ResultUnit::Err(err);
             }
@@ -197,7 +197,7 @@ struct ImportResolver {
             if (extern_function.value.alias matches OptionIdentifierNode::Some(alias)) {
                 name = alias.value;
             }
-            let collision = ImportResolver.check_collision(&name, &extern_function.span, &merged);
+            let collision = ImportResolver.check_collision(&name, &extern_function.value.identifier.span, &merged);
             if (collision matches ResultUnit::Err(err)) {
                 return ResultUnit::Err(err);
             }
@@ -208,13 +208,13 @@ struct ImportResolver {
             let declared_type = program.declared_types[i];
             let name = match (declared_type.value) {
                 DeclaredType::Struct(struct_declaration) {
-                    lift struct_declaration.identifier.value;
+                    lift struct_declaration.identifier;
                 },
                 DeclaredType::Enum(enum_declaration) {
-                    lift enum_declaration.identifier.value;
+                    lift enum_declaration.identifier;
                 }
             };
-            let collision = ImportResolver.check_collision(&name, &declared_type.span, &merged);
+            let collision = ImportResolver.check_collision(&name.value, &name.span, &merged);
             if (collision matches ResultUnit::Err(err)) {
                 return ResultUnit::Err(err);
             }
@@ -224,7 +224,7 @@ struct ImportResolver {
         for (let i = 0; i < program.interfaces.size(); i += 1) {
             let interface_decl = program.interfaces[i];
             let name = interface_decl.value.identifier.value;
-            let collision = ImportResolver.check_collision(&name, &interface_decl.span, &merged);
+            let collision = ImportResolver.check_collision(&name, &interface_decl.value.identifier.span, &merged);
             if (collision matches ResultUnit::Err(err)) {
                 return ResultUnit::Err(err);
             }

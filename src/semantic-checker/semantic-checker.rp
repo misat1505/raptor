@@ -2628,8 +2628,16 @@ struct SemanticChecker {
             let imc = self.check_for_intrinsic_method_call(&program, &type, &mc);
 
             match (imc) {
-                CheckForIntrinsicMethodCallData::ErrorInCall(message) {
-                    self.push_error(&SemanticCheckerError.at(ErrorSeverity::HIGH, message, span));
+                CheckForIntrinsicMethodCallData::ErrorInCall(errors) {
+                    for (let i = 0; i < errors.size(); i += 1) {
+                        self.push_error(
+                            &SemanticCheckerError.at(
+                                ErrorSeverity::HIGH,
+                                errors[i].message,
+                                errors[i].span
+                            )
+                        );
+                    }
                 },
                 CheckForIntrinsicMethodCallData::NoTypeMatch {
                     if (self.check_extend_method_call(&program, &type, &mc, &span)) {

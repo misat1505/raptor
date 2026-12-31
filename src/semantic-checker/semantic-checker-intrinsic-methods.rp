@@ -1,6 +1,15 @@
+struct ErrorInCall {
+    str message,
+    Span span
+
+    fn new(&str message, &Span span): ErrorInCall {
+        return ErrorInCall { message, span };
+    }
+};
+
 enum CheckForIntrinsicMethodCallData {
     Ok,
-    ErrorInCall(str),
+    ErrorInCall(ErrorInCall[]),
     NoTypeMatch,
     NoMethodMatchInType(str)
 };
@@ -17,15 +26,21 @@ extend SemanticChecker {
             Type::Vector(vector_inner_type) {
                 if (mc.field.value == "push") {
                     if (mc.arguments.size() != 1) {
-                        return CheckForIntrinsicMethodCallData::ErrorInCall("Method 'push' expects exactly 1 argument, but "
-                            + mc.arguments.size() as str
-                            + " were provided.");
+                        return CheckForIntrinsicMethodCallData::ErrorInCall(SemanticChecker.argument_number_mismatch_errors(
+                            &mc,
+                            1
+                        ));
                     }
 
                     let argument = mc.arguments[0];
 
                     if (argument.value.passed_by matches PassedBy::Reference) {
-                        return CheckForIntrinsicMethodCallData::ErrorInCall("Argument of method 'push' must be passed by value.");
+                        return CheckForIntrinsicMethodCallData::ErrorInCall([
+                            ErrorInCall.new(
+                                &"Argument of method 'push' must be passed by value.",
+                                &argument.span
+                            )
+                        ]);
                     }
 
                     self.visit_expression(&program, &argument.value.value);
@@ -33,11 +48,16 @@ extend SemanticChecker {
                     let arg_type = self.read_last();
                     if (arg_type.debug() != vector_inner_type.debug()) {
                         if (arg_type not matches Type::Unknown) {
-                            return CheckForIntrinsicMethodCallData::ErrorInCall("Method 'push' expects an argument of type '"
-                                + vector_inner_type.to_string()
-                                + "', but '"
-                                + arg_type.to_string()
-                                + "' was provided.");
+                            return CheckForIntrinsicMethodCallData::ErrorInCall([
+                                ErrorInCall.new(
+                                    &"Method 'push' expects an argument of type '"
+                                        + vector_inner_type.to_string()
+                                        + "', but '"
+                                        + arg_type.to_string()
+                                        + "' was provided.",
+                                    &argument.span
+                                )
+                            ]);
                         }
                     }
 
@@ -45,15 +65,21 @@ extend SemanticChecker {
                     return CheckForIntrinsicMethodCallData::Ok;
                 } else if (mc.field.value == "ext") {
                     if (mc.arguments.size() != 1) {
-                        return CheckForIntrinsicMethodCallData::ErrorInCall("Method 'ext' expects exactly 1 argument, but "
-                            + mc.arguments.size() as str
-                            + " were provided.");
+                        return CheckForIntrinsicMethodCallData::ErrorInCall(SemanticChecker.argument_number_mismatch_errors(
+                            &mc,
+                            1
+                        ));
                     }
 
                     let argument = mc.arguments[0];
 
                     if (argument.value.passed_by matches PassedBy::Value) {
-                        return CheckForIntrinsicMethodCallData::ErrorInCall("Argument of method 'ext' must be passed by reference.");
+                        return CheckForIntrinsicMethodCallData::ErrorInCall([
+                            ErrorInCall.new(
+                                &"Argument of method 'ext' must be passed by reference.",
+                                &argument.span
+                            )
+                        ]);
                     }
 
                     self.visit_expression(&program, &argument.value.value);
@@ -61,11 +87,16 @@ extend SemanticChecker {
                     let arg_type = self.read_last();
                     if (arg_type.debug() != type.debug()) {
                         if (arg_type not matches Type::Unknown) {
-                            return CheckForIntrinsicMethodCallData::ErrorInCall("Method 'ext' expects an argument of type '"
-                                + type.to_string()
-                                + "', but '"
-                                + arg_type.to_string()
-                                + "' was provided.");
+                            return CheckForIntrinsicMethodCallData::ErrorInCall([
+                                ErrorInCall.new(
+                                    &"Method 'ext' expects an argument of type '"
+                                        + type.to_string()
+                                        + "', but '"
+                                        + arg_type.to_string()
+                                        + "' was provided.",
+                                    &argument.span
+                                )
+                            ]);
                         }
                     }
 
@@ -73,9 +104,10 @@ extend SemanticChecker {
                     return CheckForIntrinsicMethodCallData::Ok;
                 } else if (mc.field.value == "size") {
                     if (mc.arguments.size() != 0) {
-                        return CheckForIntrinsicMethodCallData::ErrorInCall("Method 'size' expects no arguments, but "
-                            + mc.arguments.size() as str
-                            + " were provided.");
+                        return CheckForIntrinsicMethodCallData::ErrorInCall(SemanticChecker.argument_number_mismatch_errors(
+                            &mc,
+                            0
+                        ));
                     }
 
                     self.set_last(&Type::I64);
@@ -95,9 +127,10 @@ extend SemanticChecker {
             Type::Str {
                 if (mc.field.value == "size") {
                     if (mc.arguments.size() != 0) {
-                        return CheckForIntrinsicMethodCallData::ErrorInCall("Method 'size' expects no arguments, but "
-                            + mc.arguments.size() as str
-                            + " were provided.");
+                        return CheckForIntrinsicMethodCallData::ErrorInCall(SemanticChecker.argument_number_mismatch_errors(
+                            &mc,
+                            0
+                        ));
                     }
 
                     self.set_last(&Type::I64);
@@ -118,5 +151,50 @@ extend SemanticChecker {
         }
 
         return CheckForIntrinsicMethodCallData::NoTypeMatch;
+    }
+
+    fn argument_number_mismatch_errors(&MethodCallExpression mc, i64 expected): ErrorInCall[] {
+        let args = mc.arguments;
+        let errors: ErrorInCall[] = [];
+
+        if (args.size() < expected) {
+            let start_pos = mc.field.span.end;
+            if (args.size() > 0) {
+                start_pos = args[args.size() - 1].span.end;
+            }
+            let end_pos = start_pos.clone();
+            end_pos.column += 1;
+            end_pos.offset += 1;
+
+            errors.push(
+                ErrorInCall {
+                    message: "Method '"
+                        + mc.field.value
+                        + "' expects exactly "
+                        + expected as str
+                        + " arguments, but "
+                        + args.size() as str
+                        + " were provided.",
+                    span: Span.new(&start_pos, &end_pos)
+                }
+            );
+        } else if (args.size() > expected) {
+            for (let i = expected; i < args.size(); i += 1) {
+                errors.push(
+                    ErrorInCall {
+                        message: "Method '"
+                            + mc.field.value
+                            + "' expects exactly "
+                            + expected as str
+                            + " arguments, but "
+                            + args.size() as str
+                            + " were provided.",
+                        span: args[i].span
+                    }
+                );
+            }
+        }
+
+        return errors;
     }
 };

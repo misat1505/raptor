@@ -151,7 +151,7 @@ struct StdTypeChecker {
         return ResultType::Ok(Type::Void);
     }
 
-    fn check_str_to_char_vector(&Type[] arg_types,&Span[] arg_spans): ResultType {
+    fn check_str_to_char_vector(&Type[] arg_types, &Span[] arg_spans): ResultType {
         if (arg_types.size() != 1) {
             return ResultType::Err(SemanticCheckerError.new(
                 ErrorSeverity::HIGH,

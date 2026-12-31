@@ -256,9 +256,9 @@ struct SemanticChecker {
 
         if (derive.value == "Debug") {
             let contents = StringBuilder.new();
-            contents.push_str(&"Generates functionality for formatting `");
+            contents.push_str(&"Generates functionality for formatting '");
             contents.push_str(&identifier_name);
-            contents.push_str(&"` as a human-readable string.\n\n");
+            contents.push_str(&"' as a human-readable string.\n\n");
             contents.push_str(&"```raptor\n");
             contents.push_str(&"fn ");
             contents.push_str(&identifier_name);
@@ -267,9 +267,9 @@ struct SemanticChecker {
             self.hovers.push(HoverInfo { span: derive.span, contents: contents.to_string() });
         } else if (derive.value == "Json") {
             let contents = StringBuilder.new();
-            contents.push_str(&"Generates functionality for serializing `");
+            contents.push_str(&"Generates functionality for serializing '");
             contents.push_str(&identifier_name);
-            contents.push_str(&"` into a JSON string.\n\n");
+            contents.push_str(&"' into a JSON string.\n\n");
             contents.push_str(&"```raptor\n");
             contents.push_str(&"fn ");
             contents.push_str(&identifier_name);
@@ -278,9 +278,9 @@ struct SemanticChecker {
             self.hovers.push(HoverInfo { span: derive.span, contents: contents.to_string() });
         } else if (derive.value == "Clone") {
             let contents = StringBuilder.new();
-            contents.push_str(&"Generates functionality for recursively cloning `");
+            contents.push_str(&"Generates functionality for recursively cloning '");
             contents.push_str(&identifier_name);
-            contents.push_str(&"` and its fields.\n\n");
+            contents.push_str(&"' and its fields.\n\n");
             contents.push_str(&"```raptor\n");
             contents.push_str(&"fn ");
             contents.push_str(&identifier_name);
@@ -798,6 +798,11 @@ struct SemanticChecker {
                 fd.return_type = TypeNode { value: rt, span: function.value.return_type.span };
                 self.current_function = OptionFunctionDeclaration::Some(fd);
             } else {
+                let fd = function.value;
+                fd.return_type = TypeNode {
+                    value: Type::Unknown,
+                    span: function.value.return_type.span
+                };
                 self.current_function = OptionFunctionDeclaration::Some(function.value);
             }
 
@@ -811,6 +816,18 @@ struct SemanticChecker {
                     true
                 );
                 if (resolved_type matches ResultType::Ok(t)) {
+                    let var_decl = self.stack.declare_variable(
+                        &param.value.identifier.value,
+                        &t,
+                        &param.value.identifier.span
+                    );
+                    if (var_decl matches ResultSem::Err(err)) {
+                        self.push_error(&err);
+                    } else {
+                        self.identifier_hover(&t, &param.value.identifier);
+                    }
+                } else {
+                    let t = Type::Unknown;
                     let var_decl = self.stack.declare_variable(
                         &param.value.identifier.value,
                         &t,
@@ -1223,7 +1240,7 @@ struct SemanticChecker {
                             "All lift statements of a match or if expression must lift the same type.",
                             expected.to_string(),
                             lifted.to_string(),
-                            span
+                            expr.span
                         )
                     );
                 }
@@ -1240,9 +1257,9 @@ struct SemanticChecker {
                 "```raptor\nlift "
                     + shown.to_string()
                     + "\n```\n\n"
-                    + "Moves a value of type `"
+                    + "Moves a value of type '"
                     + shown.to_string()
-                    + "` out of the enclosing `match` / `if` expression "
+                    + "' out of the enclosing 'match' / 'if' expression "
                     + "and ends the branch. Every branch has to lift the same type.";
             self.hovers.push(HoverInfo { span: keyword_span, contents });
         }
@@ -1303,11 +1320,16 @@ struct SemanticChecker {
 
     fn require_lifting_branch(self, &BlockNode block): void {
         if (!SemanticChecker.block_exits(&block)) {
+            let start_pos = block.span.end.clone();
+            let end_pos = start_pos.clone();
+            start_pos.column -= 1;
+            start_pos.offset -= 1;
+
             self.push_error(
                 &SemanticCheckerError.at(
                     ErrorSeverity::HIGH,
                     "Every branch of a match or if expression must lift a value.",
-                    block.span
+                    Span.new(&start_pos, &end_pos)
                 )
             );
         }
@@ -1360,13 +1382,6 @@ struct SemanticChecker {
                 self.set_last(&lifted);
             },
             OptionType::None {
-                self.push_error(
-                    &SemanticCheckerError.at(
-                        ErrorSeverity::HIGH,
-                        "A match or if expression has to lift a value.",
-                        span
-                    )
-                );
                 self.set_last(&Type::Unknown);
             }
         }
@@ -1386,11 +1401,13 @@ struct SemanticChecker {
                             "Type annotation does not match initializer.",
                             ann.to_string(),
                             value_ty.to_string(),
-                            span
+                            decl.value.span
                         )
                     );
                 }
                 final_ty = ann;
+            } else {
+                final_ty = Type::Unknown;
             }
         } else if (value_ty matches Type::Vector(inner)) {
             if (inner matches Type::Void) {
@@ -1447,14 +1464,16 @@ struct SemanticChecker {
                             self.visit_expression(&program, &index_expr);
                             let idx_t = self.read_last();
                             if (idx_t not matches Type::I64) {
-                                self.push_error(
-                                    &SemanticCheckerError.at(
-                                        ErrorSeverity::HIGH,
-                                        "Array index must be of type `i64`.",
-                                        index_expr.span
-                                    )
-                                );
-                                return;
+                                if (idx_t not matches Type::Unknown) {
+                                    self.push_error(
+                                        &SemanticCheckerError.at(
+                                            ErrorSeverity::HIGH,
+                                            "Array index must be of type 'i64'.",
+                                            index_expr.span
+                                        )
+                                    );
+                                    return;
+                                }
                             }
 
                             match (current) {
@@ -1560,7 +1579,8 @@ struct SemanticChecker {
                     let var_assign = self.stack.assign_variable(
                         &assign.identifier.value,
                         &value_ty,
-                        &span
+                        &span,
+                        &assign.value.span
                     );
                     if (var_assign matches ResultSem::Err(e)) {
                         self.push_error(&e);
@@ -1605,13 +1625,15 @@ struct SemanticChecker {
         self.visit_expression(&program, &w.condition);
         let t = self.read_last();
         if (t not matches Type::Bool) {
-            self.push_error(
-                &SemanticCheckerError.at(
-                    ErrorSeverity::HIGH,
-                    "While condition must be bool, got '" + t.to_string() + "'.",
-                    w.condition.span
-                )
-            );
+            if (t not matches Type::Unknown) {
+                self.push_error(
+                    &SemanticCheckerError.at(
+                        ErrorSeverity::HIGH,
+                        "While condition must be bool, got '" + t.to_string() + "'.",
+                        w.condition.span
+                    )
+                );
+            }
         }
 
         self.stack.enter_breakable();
@@ -1629,13 +1651,15 @@ struct SemanticChecker {
         self.visit_expression(&program, &f.condition);
         let t = self.read_last();
         if (t not matches Type::Bool) {
-            self.push_error(
-                &SemanticCheckerError.at(
-                    ErrorSeverity::HIGH,
-                    "For condition must be bool, got '" + t.to_string() + "'.",
-                    f.condition.span
-                )
-            );
+            if (t not matches Type::Unknown) {
+                self.push_error(
+                    &SemanticCheckerError.at(
+                        ErrorSeverity::HIGH,
+                        "For condition must be bool, got '" + t.to_string() + "'.",
+                        f.condition.span
+                    )
+                );
+            }
         }
 
         if (f.assignment matches OptionStatementNode::Some(st)) {
@@ -1720,13 +1744,15 @@ struct SemanticChecker {
             self.visit_expression(&program, &sw.cases[i].value.condition);
             let t = self.read_last();
             if (t not matches Type::Bool) {
-                self.push_error(
-                    &SemanticCheckerError.at(
-                        ErrorSeverity::HIGH,
-                        "Switch case condition must be bool.",
-                        sw.cases[i].value.condition.span
-                    )
-                );
+                if (t not matches Type::Unknown) {
+                    self.push_error(
+                        &SemanticCheckerError.at(
+                            ErrorSeverity::HIGH,
+                            "Switch case condition must be bool.",
+                            sw.cases[i].value.condition.span
+                        )
+                    );
+                }
             }
 
             self.visit_block(&program, &sw.cases[i].value.block);
@@ -1760,7 +1786,7 @@ struct SemanticChecker {
                                         + "' does not match scrutinee '"
                                         + enum_name
                                         + "'.",
-                                    arm.span
+                                    arm.value.enum_name.span
                                 )
                             );
                         }
@@ -1858,7 +1884,7 @@ struct SemanticChecker {
                                         + "' on enum '"
                                         + enum_name
                                         + "'.",
-                                    bind.span
+                                    arm.value.variant_name.span
                                 );
                                 if (
                                     autocorrect.get_best_match(
@@ -2254,7 +2280,7 @@ struct SemanticChecker {
                             + "' on type '"
                             + type_name
                             + "' is a static method",
-                        span
+                        mc.field.span
                     )
                 );
             }
@@ -2483,7 +2509,7 @@ struct SemanticChecker {
                                             + "' on type '"
                                             + instance_name
                                             + "' is a static method",
-                                        span
+                                        mc.field.span
                                     )
                                 );
                             }
@@ -2565,7 +2591,7 @@ struct SemanticChecker {
                                             + "' on type '"
                                             + instance_name
                                             + "' is a static method",
-                                        span
+                                        mc.field.span
                                     )
                                 );
                             }
@@ -2657,17 +2683,20 @@ struct SemanticChecker {
                     if (self.check_extend_method_call(&program, &type, &mc, &span)) {
                         return;
                     }
-                    self.push_error(
-                        &SemanticCheckerError.at(
-                            ErrorSeverity::HIGH,
-                            "Method '"
-                                + mc.field.value
-                                + "' not found on type '"
-                                + type.to_string()
-                                + "'.",
-                            span
-                        ).hint(&"similar method found: '" + best_match + "'")
+                    let error = SemanticCheckerError.at(
+                        ErrorSeverity::HIGH,
+                        "Method '"
+                            + mc.field.value
+                            + "' not found on type '"
+                            + type.to_string()
+                            + "'.",
+                        mc.field.span
                     );
+                    if (best_match.size() != 0) {
+                        error = error.hint(&"similar method found: '" + best_match + "'");
+                    }
+
+                    self.push_error(&error);
                 },
                 CheckForIntrinsicMethodCallData::Ok {
                     mc.target = MethodCallTarget::Instance(type.to_string());
@@ -2778,7 +2807,7 @@ struct SemanticChecker {
                     );
                     let error = SemanticCheckerError.at(
                         ErrorSeverity::HIGH,
-                        "Unknown struct '" + struct_name + "'.",
+                        "Cannot access field on type '" + struct_name + "'.",
                         span
                     );
                     if (autocorrect.get_best_match(&struct_name) matches OptionStr::Some(result)) {
@@ -2868,13 +2897,15 @@ struct SemanticChecker {
         self.visit_expression(&program, &idx.index);
         let idx_ty = self.read_last();
         if (idx_ty not matches Type::I64) {
-            self.push_error(
-                &SemanticCheckerError.at(
-                    ErrorSeverity::HIGH,
-                    "Array index must be of type `i64`.",
-                    idx.index.span
-                )
-            );
+            if (idx_ty not matches Type::Unknown) {
+                self.push_error(
+                    &SemanticCheckerError.at(
+                        ErrorSeverity::HIGH,
+                        "Array index must be of type 'i64'.",
+                        idx.index.span
+                    )
+                );
+            }
         }
         match (col_ty) {
             Type::Vector(inner) {

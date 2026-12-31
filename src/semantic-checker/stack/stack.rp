@@ -187,7 +187,7 @@ struct StaticCheckerStack {
         }
     }
 
-    fn assign_variable(self, &str name, &Type value, &Span span): ResultSem {
+    fn assign_variable(self, &str name, &Type value, &Span lhs_span, &Span rhs_span): ResultSem {
         let frame = self.current_frame();
         for (let s = frame.scopes.size(); s > 0; s -= 1) {
             let scope = frame.scopes[s - 1];
@@ -206,7 +206,7 @@ struct StaticCheckerStack {
                             + "' which was previously declared as '"
                             + prev.to_string()
                             + "'.",
-                        span
+                        rhs_span
                     ));
                 }
             }
@@ -214,7 +214,7 @@ struct StaticCheckerStack {
         return ResultSem::Err(SemanticCheckerError.new(
             ErrorSeverity::HIGH,
             "Variable '" + name + "' not declared.",
-            span
+            lhs_span
         ));
     }
 

@@ -128,6 +128,10 @@ struct TypeALU {
             ));
         }
 
+        if (t2 matches Type::Unknown) {
+            return ResultType::Ok(Type::Bool);
+        }
+
         match (t1) {
             Type::Bool {
                 return ResultType::Ok(Type::Bool);
@@ -187,6 +191,12 @@ struct TypeALU {
             if (t2 matches Type::Bool) {
                 return ResultType::Ok(Type::Bool);
             }
+        }
+
+        if (t1 matches Type::Unknown) {
+            return ResultType::Ok(Type::Bool);
+        } else if (t2 matches Type::Unknown) {
+            return ResultType::Ok(Type::Bool);
         }
 
         return ResultType::Err(SemanticCheckerError.new(

@@ -1,2 +1,2 @@
 compile: fail
-compile-stderr-contains: "Method 'size' expects no arguments, but 1 were provided."
+compile-stderr-contains: "Method 'size' expects exactly 0 arguments, but 1 were provided."

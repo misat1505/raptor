@@ -1567,6 +1567,8 @@ struct SemanticChecker {
                                         )
                                     );
                                 }
+
+                                self.visit_expression(&program, &assign.value);
                                 return;
                             }
                         }
@@ -1791,6 +1793,24 @@ struct SemanticChecker {
                             );
                         }
                         self.stack.push_scope();
+
+                        let is_variant_valid = false;
+                        for (let j = 0; j < ed.members.size(); j += 1) {
+                            if (
+                                arm.value.variant_name.value == ed.members[j].value.identifier.value
+                            ) {
+                                is_variant_valid = true;
+                            }
+                        }
+                        if (!is_variant_valid) {
+                            self.push_error(
+                                &SemanticCheckerError.at(
+                                    ErrorSeverity::HIGH,
+                                    "Unknown variant '" + arm.value.variant_name.value + "'.",
+                                    arm.value.variant_name.span
+                                )
+                            );
+                        }
 
                         for (let di = 0; di < program.declared_types.size(); di += 1) {
                             if (program.declared_types[di].value matches DeclaredType::Enum(ee)) {
@@ -2057,6 +2077,24 @@ struct SemanticChecker {
                                     self.push_error(&e);
                                 }
                             }
+                        } else {
+                            self.push_error(
+                                &SemanticCheckerError.at(
+                                    ErrorSeverity::HIGH,
+                                    "Unknown variant '" + arm.value.variant_name.value + "'.",
+                                    arm.value.variant_name.span
+                                )
+                            );
+                            if (arm.value.variant_value matches OptionIdentifierNode::Some(bind)) {
+                                let declare_var_result = self.stack.declare_variable(
+                                    &bind.value,
+                                    &Type::Unknown,
+                                    &bind.span
+                                );
+                                if (declare_var_result matches ResultSem::Err(e)) {
+                                    self.push_error(&e);
+                                }
+                            }
                         }
                     }
                 } else {
@@ -2299,7 +2337,12 @@ struct SemanticChecker {
             self.method_call_hover(&type_name, &method, &mc.field.span);
             self.push_definition(&mc.field.span, &method_node.span);
 
-            let resolved_type = self.resolve_type(&program, &method.return_type.value, &span, true);
+            let resolved_type = self.resolve_type(
+                &program,
+                &method.return_type.value,
+                &span,
+                false
+            );
             if (resolved_type matches ResultType::Ok(return_type)) {
                 self.set_last(&return_type);
             }
@@ -2393,6 +2436,11 @@ struct SemanticChecker {
                             }
 
                             self.push_error(&error);
+
+                            for (let arg_idx = 0; arg_idx < mc.arguments.size(); arg_idx += 1) {
+                                let expr = mc.arguments[arg_idx].value.value;
+                                self.visit_expression(&program, &expr);
+                            }
                         }
                     },
                     DeclaredType::Enum(enum_declaration) {
@@ -2473,6 +2521,11 @@ struct SemanticChecker {
                             }
 
                             self.push_error(&error);
+
+                            for (let arg_idx = 0; arg_idx < mc.arguments.size(); arg_idx += 1) {
+                                let expr = mc.arguments[arg_idx].value.value;
+                                self.visit_expression(&program, &expr);
+                            }
                         }
                     }
                 }
@@ -2566,6 +2619,11 @@ struct SemanticChecker {
                             }
 
                             self.push_error(&error);
+
+                            for (let arg_idx = 0; arg_idx < mc.arguments.size(); arg_idx += 1) {
+                                let expr = mc.arguments[arg_idx].value.value;
+                                self.visit_expression(&program, &expr);
+                            }
                         }
                     },
                     DeclaredType::Enum(enum_declaration) {
@@ -2646,6 +2704,11 @@ struct SemanticChecker {
                             }
 
                             self.push_error(&error);
+
+                            for (let arg_idx = 0; arg_idx < mc.arguments.size(); arg_idx += 1) {
+                                let expr = mc.arguments[arg_idx].value.value;
+                                self.visit_expression(&program, &expr);
+                            }
                         }
                     }
                 }
@@ -2937,6 +3000,9 @@ struct SemanticChecker {
         for (let i = 1; i < elements.size(); i += 1) {
             self.visit_expression(&program, &elements[i]);
             let t = self.read_last();
+            if (elem_ty matches Type::Unknown) {
+                elem_ty = t;
+            }
             if (!elem_ty.eq(&t)) {
                 self.push_error(
                     &SemanticCheckerError.expected_found(
@@ -3559,6 +3625,8 @@ struct SemanticChecker {
                             arguments[i].span
                         )
                     );
+
+                    self.visit_expression(&program, &arguments[i].value.value);
                 }
             } else if (arguments.size() < parameters.size()) {
                 let end_pos = span.end;

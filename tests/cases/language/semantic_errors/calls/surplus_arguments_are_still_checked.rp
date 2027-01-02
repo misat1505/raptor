@@ -1,0 +1,4 @@
+fn f(i64 a): void {
+    println(a as str);
+}
+f(1, zzz);

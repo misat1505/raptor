@@ -1,2 +1,2 @@
 compile: fail
-compile-stderr-contains: "Argument passing mode mismatch in call to 'f': expected PassedBy::Reference, got PassedBy::Value."
+compile-stderr-contains: "Argument passing mode mismatch in call to 'f': expected an argument passed by reference, but got an argument passed by value. Hint: consider passing the argument by reference using '&'."

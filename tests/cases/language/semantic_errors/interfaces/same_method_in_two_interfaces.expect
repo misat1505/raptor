@@ -1,0 +1,3 @@
+compile: fail
+compile-stderr-contains: "error: Method 'f' is declared by both interface 'I' and interface 'J', which type 'S' implements.\n  --> t.rp:7:24"
+compile-stderr-contains: "finished with 1 errors, 0 warnings."

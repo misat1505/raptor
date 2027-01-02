@@ -1,0 +1,2 @@
+let v = [zzz, 1];
+v.push(2);

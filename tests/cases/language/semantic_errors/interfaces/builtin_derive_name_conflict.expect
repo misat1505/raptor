@@ -1,0 +1,3 @@
+compile: fail
+compile-stderr-contains: "error: Interface name 'Debug' conflicts with the built-in derive macro of the same name.\n  --> t.rp:1:11"
+compile-stderr-contains: "finished with 1 errors, 0 warnings."

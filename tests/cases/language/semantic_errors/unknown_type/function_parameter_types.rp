@@ -1,0 +1,4 @@
+fn f(Foo a): i64 {
+    return a + 1;
+}
+println(f("x") as str);

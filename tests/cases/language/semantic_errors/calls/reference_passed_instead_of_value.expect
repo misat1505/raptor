@@ -1,0 +1,3 @@
+compile: fail
+compile-stderr-contains: "error: Argument passing mode mismatch in call to 'f': expected an argument passed by value, but got an argument passed by reference. Hint: consider removing '&' from the argument.\n  --> t.rp:5:3\n\n   5 | f(&n);\n     |   ^^\n"
+compile-stderr-contains: "finished with 1 errors, 0 warnings."

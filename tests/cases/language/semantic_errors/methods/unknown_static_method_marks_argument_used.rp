@@ -1,0 +1,15 @@
+struct P {
+    i64 x,
+    i64 y
+
+    fn get(self): i64 {
+        return self.x;
+    }
+
+    fn origin(): P {
+        return P { x: 0, y: 0 };
+    }
+};
+let n = 1;
+let b = P.zzzzzz(n);
+if (b) {}

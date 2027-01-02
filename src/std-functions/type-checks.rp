@@ -6,7 +6,7 @@ import "./std-function.rp";
 
 
 struct StdTypeChecker {
-    fn check_vector_push(&Type[] arg_types): ResultType {
+    fn check_vector_push(&Type[] arg_types, &Span[] arg_spans): ResultType {
         if (arg_types.size() != 2) {
             return ResultType::Err(SemanticCheckerError.new(
                 ErrorSeverity::HIGH,
@@ -34,20 +34,22 @@ struct StdTypeChecker {
                     + "', but got '"
                     + arg_types[1].to_string()
                     + "'.",
-                Span.default()
+                arg_spans[1]
             ));
-        } else {
+        } else if (arg_types[0] not matches Type::Unknown) {
             return ResultType::Err(SemanticCheckerError.new(
                 ErrorSeverity::HIGH,
                 "vector_push expected a vector as first argument, but got '"
                     + arg_types[0].to_string()
                     + "'.",
-                Span.default()
+                arg_spans[0]
             ));
         }
+
+        return ResultType::Ok(Type::Void);
     }
 
-    fn check_vector_size(&Type[] arg_types): ResultType {
+    fn check_vector_size(&Type[] arg_types, &Span[] arg_spans): ResultType {
         if (arg_types.size() != 1) {
             return ResultType::Err(SemanticCheckerError.new(
                 ErrorSeverity::HIGH,
@@ -58,16 +60,18 @@ struct StdTypeChecker {
 
         if (arg_types[0] matches Type::Vector) {
             return ResultType::Ok(Type::I64);
-        } else {
+        } else if (arg_types[0] not matches Type::Unknown) {
             return ResultType::Err(SemanticCheckerError.new(
                 ErrorSeverity::HIGH,
                 "vector_size expected a vector, but got '" + arg_types[0].to_string() + "'.",
-                Span.default()
+                arg_spans[0]
             ));
         }
+
+        return ResultType::Ok(Type::I64);
     }
 
-    fn check_vector_stringify(&Type[] arg_types): ResultType {
+    fn check_vector_stringify(&Type[] arg_types, &Span[] arg_spans): ResultType {
         if (arg_types.size() != 1) {
             return ResultType::Err(SemanticCheckerError.new(
                 ErrorSeverity::HIGH,
@@ -78,16 +82,18 @@ struct StdTypeChecker {
 
         if (arg_types[0] matches Type::Vector) {
             return ResultType::Ok(Type::Str);
-        } else {
+        } else if (arg_types[0] not matches Type::Unknown) {
             return ResultType::Err(SemanticCheckerError.new(
                 ErrorSeverity::HIGH,
                 "vector_stringify expected a vector, but got '" + arg_types[0].to_string() + "'.",
-                Span.default()
+                arg_spans[0]
             ));
         }
+
+        return ResultType::Ok(Type::Str);
     }
 
-    fn check_vector_extend(&Type[] arg_types): ResultType {
+    fn check_vector_extend(&Type[] arg_types, &Span[] arg_spans): ResultType {
         if (arg_types.size() != 2) {
             return ResultType::Err(SemanticCheckerError.new(
                 ErrorSeverity::HIGH,
@@ -117,29 +123,37 @@ struct StdTypeChecker {
                         + "', source '"
                         + source_inner.to_string()
                         + "').",
-                    Span.default()
+                    arg_spans[1]
                 ));
             }
 
+            if (arg_types[1] not matches Type::Unknown) {
+                return ResultType::Err(SemanticCheckerError.new(
+                    ErrorSeverity::HIGH,
+                    "vector_extend expected a vector as second argument, but got '"
+                        + arg_types[1].to_string()
+                        + "'.",
+                    arg_spans[1]
+                ));
+            }
+
+            return ResultType::Ok(Type::Void);
+        }
+
+        if (arg_types[0] not matches Type::Unknown) {
             return ResultType::Err(SemanticCheckerError.new(
                 ErrorSeverity::HIGH,
-                "vector_extend expected a vector as second argument, but got '"
-                    + arg_types[1].to_string()
+                "vector_extend expected a vector as first argument, but got '"
+                    + arg_types[0].to_string()
                     + "'.",
-                Span.default()
+                arg_spans[0]
             ));
         }
 
-        return ResultType::Err(SemanticCheckerError.new(
-            ErrorSeverity::HIGH,
-            "vector_extend expected a vector as first argument, but got '"
-                + arg_types[0].to_string()
-                + "'.",
-            Span.default()
-        ));
+        return ResultType::Ok(Type::Void);
     }
 
-    fn check_str_to_char_vector(&Type[] arg_types): ResultType {
+    fn check_str_to_char_vector(&Type[] arg_types, &Span[] arg_spans): ResultType {
         if (arg_types.size() != 1) {
             return ResultType::Err(SemanticCheckerError.new(
                 ErrorSeverity::HIGH,
@@ -152,14 +166,18 @@ struct StdTypeChecker {
             return ResultType::Ok(Type::Vector(Type::Char));
         }
 
-        return ResultType::Err(SemanticCheckerError.new(
-            ErrorSeverity::HIGH,
-            "str_to_char_vector expected a str, but got '" + arg_types[0].to_string() + "'.",
-            Span.default()
-        ));
+        if (arg_types[0] not matches Type::Unknown) {
+            return ResultType::Err(SemanticCheckerError.new(
+                ErrorSeverity::HIGH,
+                "str_to_char_vector expected a str, but got '" + arg_types[0].to_string() + "'.",
+                arg_spans[0]
+            ));
+        }
+
+        return ResultType::Ok(Type::Vector(Type::Char));
     }
 
-    fn check_char_vector_to_str(&Type[] arg_types): ResultType {
+    fn check_char_vector_to_str(&Type[] arg_types, &Span[] arg_spans): ResultType {
         if (arg_types.size() != 1) {
             return ResultType::Err(SemanticCheckerError.new(
                 ErrorSeverity::HIGH,
@@ -178,18 +196,27 @@ struct StdTypeChecker {
             return ResultType::Err(SemanticCheckerError.new(
                 ErrorSeverity::HIGH,
                 "char_vector_to_str expected char[], but got '" + arg_types[0].to_string() + "'.",
-                Span.default()
+                arg_spans[0]
             ));
         }
 
-        return ResultType::Err(SemanticCheckerError.new(
-            ErrorSeverity::HIGH,
-            "char_vector_to_str expected a vector, but got '" + arg_types[0].to_string() + "'.",
-            Span.default()
-        ));
+        if (arg_types[0] not matches Type::Unknown) {
+            return ResultType::Err(SemanticCheckerError.new(
+                ErrorSeverity::HIGH,
+                "char_vector_to_str expected a vector, but got '" + arg_types[0].to_string() + "'.",
+                arg_spans[0]
+            ));
+        }
+
+        return ResultType::Ok(Type::Str);
     }
 
-    fn run_type_check(&StdFunction std_fn, &Type[] arg_types, &Span span): ResultType {
+    fn run_type_check(
+        &StdFunction std_fn,
+        &Type[] arg_types,
+        &Span[] arg_spans,
+        &Span span
+    ): ResultType {
         match (std_fn.type_check_kind) {
             StdTypeCheckKind::None {
                 # Fixed params — pairwise compatible check.
@@ -212,21 +239,21 @@ struct StdTypeChecker {
                             ErrorSeverity::HIGH,
                             "Parameter "
                                 + (i + 1) as str
-                                + " of function `"
+                                + " of function '"
                                 + std_fn.name
-                                + "` has an incompatible type (expected '"
+                                + "' has an incompatible type (expected '"
                                 + std_fn.params[i].to_string()
                                 + "', got '"
                                 + arg_types[i].to_string()
                                 + "').",
-                            span
+                            arg_spans[i]
                         ));
                     }
                 }
                 return ResultType::Ok(std_fn.return_type);
             },
             StdTypeCheckKind::VectorPush {
-                match (StdTypeChecker.check_vector_push(&arg_types)) {
+                match (StdTypeChecker.check_vector_push(&arg_types, &arg_spans)) {
                     ResultType::Ok(t) {
                         return ResultType::Ok(t);
                     },
@@ -234,13 +261,13 @@ struct StdTypeChecker {
                         return ResultType::Err(SemanticCheckerError.new(
                             ErrorSeverity::HIGH,
                             e.message,
-                            span
+                            e.span
                         ));
                     }
                 }
             },
             StdTypeCheckKind::VectorSize {
-                match (StdTypeChecker.check_vector_size(&arg_types)) {
+                match (StdTypeChecker.check_vector_size(&arg_types, &arg_spans)) {
                     ResultType::Ok(t) {
                         return ResultType::Ok(t);
                     },
@@ -248,13 +275,13 @@ struct StdTypeChecker {
                         return ResultType::Err(SemanticCheckerError.new(
                             ErrorSeverity::HIGH,
                             e.message,
-                            span
+                            e.span
                         ));
                     }
                 }
             },
             StdTypeCheckKind::VectorStringify {
-                match (StdTypeChecker.check_vector_stringify(&arg_types)) {
+                match (StdTypeChecker.check_vector_stringify(&arg_types, &arg_spans)) {
                     ResultType::Ok(t) {
                         return ResultType::Ok(t);
                     },
@@ -262,13 +289,13 @@ struct StdTypeChecker {
                         return ResultType::Err(SemanticCheckerError.new(
                             ErrorSeverity::HIGH,
                             e.message,
-                            span
+                            e.span
                         ));
                     }
                 }
             },
             StdTypeCheckKind::VectorExtend {
-                match (StdTypeChecker.check_vector_extend(&arg_types)) {
+                match (StdTypeChecker.check_vector_extend(&arg_types, &arg_spans)) {
                     ResultType::Ok(t) {
                         return ResultType::Ok(t);
                     },
@@ -276,13 +303,13 @@ struct StdTypeChecker {
                         return ResultType::Err(SemanticCheckerError.new(
                             ErrorSeverity::HIGH,
                             e.message,
-                            span
+                            e.span
                         ));
                     }
                 }
             },
             StdTypeCheckKind::StrToCharVector {
-                match (StdTypeChecker.check_str_to_char_vector(&arg_types)) {
+                match (StdTypeChecker.check_str_to_char_vector(&arg_types, &arg_spans)) {
                     ResultType::Ok(t) {
                         return ResultType::Ok(t);
                     },
@@ -290,13 +317,13 @@ struct StdTypeChecker {
                         return ResultType::Err(SemanticCheckerError.new(
                             ErrorSeverity::HIGH,
                             e.message,
-                            span
+                            e.span
                         ));
                     }
                 }
             },
             StdTypeCheckKind::CharVectorToStr {
-                match (StdTypeChecker.check_char_vector_to_str(&arg_types)) {
+                match (StdTypeChecker.check_char_vector_to_str(&arg_types, &arg_spans)) {
                     ResultType::Ok(t) {
                         return ResultType::Ok(t);
                     },
@@ -304,7 +331,7 @@ struct StdTypeChecker {
                         return ResultType::Err(SemanticCheckerError.new(
                             ErrorSeverity::HIGH,
                             e.message,
-                            span
+                            e.span
                         ));
                     }
                 }

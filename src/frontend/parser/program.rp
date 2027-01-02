@@ -309,7 +309,7 @@ extend Parser {
 
                         let collision = Parser.check_name_collision(
                             type_name,
-                            &struct_declaration.span,
+                            &struct_declaration.value.identifier.span,
                             &functions,
                             &extern_functions,
                             &declared_types
@@ -340,7 +340,7 @@ extend Parser {
 
                         let collision = Parser.check_name_collision(
                             type_name,
-                            &enum_declaration.span,
+                            &enum_declaration.value.identifier.span,
                             &functions,
                             &extern_functions,
                             &declared_types
@@ -385,7 +385,7 @@ extend Parser {
 
                         let collision = Parser.check_name_collision(
                             function_name,
-                            &function_declaration.span,
+                            &function_declaration.value.identifier.span,
                             &functions,
                             &extern_functions,
                             &declared_types
@@ -418,7 +418,7 @@ extend Parser {
 
                         let collision = Parser.check_name_collision(
                             function_name,
-                            &extern_function_declaration.span,
+                            &extern_function_declaration.value.identifier.span,
                             &functions,
                             &extern_functions,
                             &declared_types

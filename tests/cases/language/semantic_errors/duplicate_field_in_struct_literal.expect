@@ -1,2 +1,2 @@
 compile: fail
-compile-stderr-contains: "Field `x` is specified more than once."
+compile-stderr-contains: "Field 'x' is specified more than once."

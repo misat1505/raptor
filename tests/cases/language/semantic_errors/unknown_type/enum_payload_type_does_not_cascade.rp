@@ -1,0 +1,8 @@
+enum G { A(Foo) };
+let g = G::A(1);
+match (g) {
+    G::A(v) {
+        let s: str = v;
+        println(s);
+    }
+}

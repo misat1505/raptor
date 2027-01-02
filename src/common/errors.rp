@@ -122,6 +122,11 @@ struct SemanticCheckerError derives Debug {
         return SemanticCheckerError { message, level, span };
     }
 
+    fn hint(self, &str text): SemanticCheckerError {
+        self.message += " Hint: " + text;
+        return self;
+    }
+
     fn get_stderr_message(self): str {
         return generic_error_stderr_message(&self.message, &self.level, &self.span);
     }

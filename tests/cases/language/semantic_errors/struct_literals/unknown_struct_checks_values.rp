@@ -1,0 +1,3 @@
+let p = Q { x: zzz };
+let a = p.x;
+if (a) {}

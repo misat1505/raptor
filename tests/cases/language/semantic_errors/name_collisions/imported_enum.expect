@@ -1,0 +1,4 @@
+in-place: yes
+compile: fail
+compile-stderr-contains: "Redeclaration of 'Color' across imported modules."
+compile-stderr-contains: "lib/collision_decls.rp:7:6"

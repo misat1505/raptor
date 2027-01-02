@@ -1,0 +1,4 @@
+let v = [];
+v.push(1);
+let s: str = v[0];
+println(s);

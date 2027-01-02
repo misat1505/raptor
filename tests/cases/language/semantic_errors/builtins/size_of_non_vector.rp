@@ -1,0 +1,3 @@
+let n = 1;
+let s = vector_size(&n);
+if (s == 1) {}

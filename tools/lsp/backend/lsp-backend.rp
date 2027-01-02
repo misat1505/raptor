@@ -588,13 +588,13 @@ fn analyze_and_emit(&LspCli opts): void {
                     }
 
                     if (!opts.is_unsafe) {
-                        let checker = SemanticChecker.new();
+                        let checker = SemanticChecker.new(&program);
 
                         # With `--focus` the checker skips function bodies of other files and
                         # records hovers / definitions only for the focus file: nothing else
                         # is shown by the editor.
                         checker.set_focus(&opts.focus);
-                        checker.check(&program);
+                        checker.check();
 
                         for (let i = 0; i < checker.errors.size(); i += 1) {
                             let err = checker.errors[i];

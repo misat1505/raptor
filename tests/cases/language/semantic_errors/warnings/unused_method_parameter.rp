@@ -1,0 +1,7 @@
+struct S {
+    i64 x
+
+    fn f(self, i64 q): void {}
+};
+let s = S { x: 1 };
+s.f(1);

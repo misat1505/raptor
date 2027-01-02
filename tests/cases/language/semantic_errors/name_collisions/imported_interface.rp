@@ -1,0 +1,3 @@
+import "./lib/collision_decls.rp";
+
+interface Shape { fn f(self): i64 };

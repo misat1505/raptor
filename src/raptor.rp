@@ -504,8 +504,8 @@ fn stage_semantic(&CliOptions opts, &Program program, f64 total_started): i64 {
         }
     } else {
         let t = now_ms();
-        let checker = SemanticChecker.new();
-        checker.check(&program);
+        let checker = SemanticChecker.new(&program);
+        checker.check();
         if (checker.errors.size() > 0) {
             let high = 0;
             let low = 0;

@@ -1,0 +1,8 @@
+enum E {
+    A,
+    B(i64)
+};
+match (zzz) {
+    E::A {},
+    E::B(v) { println(v as str); }
+}

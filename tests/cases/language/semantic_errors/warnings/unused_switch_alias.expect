@@ -1,0 +1,2 @@
+compile-stderr-contains: "warning: Unused variable 'q'.\n  --> t.rp:2:12"
+compile-stderr-contains: "finished with 0 errors, 1 warnings."

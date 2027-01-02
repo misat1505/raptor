@@ -1,0 +1,2 @@
+compile-stderr-contains: "warning: Unused variable 'v'.\n  --> t.rp:8:10"
+compile-stderr-contains: "finished with 0 errors, 1 warnings."

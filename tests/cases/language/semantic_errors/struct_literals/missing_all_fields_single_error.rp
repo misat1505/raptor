@@ -1,0 +1,6 @@
+struct S {
+    i64 x,
+    i64 y
+};
+let s = S {};
+if (s.x == 1) {}

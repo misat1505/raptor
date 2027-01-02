@@ -1,0 +1,4 @@
+compile: fail
+compile-stderr-contains: "error: Invalid match scrutinee type: 'P'.\n  --> t.rp:18:8"
+compile-stderr-contains: "warning: Unused variable 'w'.\n  --> t.rp:20:16"
+compile-stderr-contains: "finished with 1 errors, 1 warnings."

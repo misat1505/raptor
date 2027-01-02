@@ -1,0 +1,21 @@
+struct P {
+    i64 x,
+    i64 y
+
+    fn get(self): i64 {
+        return self.x;
+    }
+
+    fn origin(): P {
+        return P { x: 0, y: 0 };
+    }
+};
+enum E {
+    A,
+    B(i64)
+};
+let p = P.origin();
+match (p) {
+    E::A {},
+    rest { let w = 1; }
+}

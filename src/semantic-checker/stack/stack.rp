@@ -187,7 +187,7 @@ struct StaticCheckerStack {
         }
     }
 
-    fn assign_variable(self, &str name, &Type value, &Span span): ResultSem {
+    fn assign_variable(self, &str name, &Type value, &Span lhs_span, &Span rhs_span): ResultSem {
         let frame = self.current_frame();
         for (let s = frame.scopes.size(); s > 0; s -= 1) {
             let scope = frame.scopes[s - 1];
@@ -197,6 +197,14 @@ struct StaticCheckerStack {
                     if (prev.eq(&value)) {
                         return ResultSem::Ok;
                     }
+
+                    let expected_nests = prev.vector_depth();
+                    let actual_nests = value.vector_depth();
+                    let is_actual_void_array = value.is_void_vector();
+                    if (is_actual_void_array && expected_nests >= actual_nests) {
+                        return ResultSem::Ok;
+                    }
+
                     return ResultSem::Err(SemanticCheckerError.new(
                         ErrorSeverity::HIGH,
                         "Cannot assign '"
@@ -206,7 +214,7 @@ struct StaticCheckerStack {
                             + "' which was previously declared as '"
                             + prev.to_string()
                             + "'.",
-                        span
+                        rhs_span
                     ));
                 }
             }
@@ -214,7 +222,7 @@ struct StaticCheckerStack {
         return ResultSem::Err(SemanticCheckerError.new(
             ErrorSeverity::HIGH,
             "Variable '" + name + "' not declared.",
-            span
+            lhs_span
         ));
     }
 
@@ -231,5 +239,19 @@ struct StaticCheckerStack {
             }
         }
         return unused;
+    }
+
+    fn get_inscope_variables(self): str[] {
+        let vars: str[] = [];
+
+        let frame = self.current_frame();
+        for (let s = frame.scopes.size(); s > 0; s -= 1) {
+            let scope = frame.scopes[s - 1];
+            for (let i = 0; i < scope.variables.size(); i += 1) {
+                vars.push(scope.variables[i].name);
+            }
+        }
+
+        return vars;
     }
 };

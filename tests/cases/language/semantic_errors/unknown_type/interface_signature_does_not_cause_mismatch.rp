@@ -1,0 +1,10 @@
+interface I {
+    fn f(self): Foo
+};
+struct S implements I {
+    i64 x
+
+    fn f(self): i64 {
+        return self.x;
+    }
+};

@@ -42,16 +42,16 @@ extend SemanticChecker {
                         ErrorSeverity::HIGH,
                         "Parameter "
                             + i as str
-                            + " of function `"
+                            + " of function '"
                             + std_fn.name
-                            + "` must be a variable, index, or field access when passed by reference.",
+                            + "' must be a variable, index, or field access when passed by reference.",
                         arg_spans[i]
                     ));
                 }
             }
         }
 
-        return StdTypeChecker.run_type_check(&std_fn, &collected_arg_types, &span);
+        return StdTypeChecker.run_type_check(&std_fn, &collected_arg_types, &arg_spans, &span);
     }
 
     fn is_valid_reference_expression(&Expression expression): bool {

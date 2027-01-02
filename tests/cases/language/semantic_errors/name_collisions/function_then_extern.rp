@@ -1,0 +1,2 @@
+fn puts(): void {}
+extern fn puts(str s): i32;

@@ -1,0 +1,3 @@
+compile: fail
+compile-stderr-contains: "error: Function 'f' expects 1 argument(s), got 2.\n  --> t.rp:5:6"
+compile-stderr-contains: "finished with 1 errors, 0 warnings."

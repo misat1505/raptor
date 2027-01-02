@@ -1,0 +1,5 @@
+fn f(i64 a): void {
+    println(a as str);
+}
+let a = 1;
+f(1, a);

@@ -1,0 +1,12 @@
+fn helper(): i64 {
+    return 1;
+}
+struct Point {
+    i64 x
+};
+enum Color {
+    Red
+};
+interface Shape {
+    fn area(self): i64
+};

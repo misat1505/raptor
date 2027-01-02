@@ -1,0 +1,7 @@
+let a = 1;
+switch (a: q) {
+    (q == 1) -> { println("first"); }
+}
+switch (a: q) {
+    (q == 1) -> { println("second"); }
+}

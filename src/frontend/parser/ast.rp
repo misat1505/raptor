@@ -20,6 +20,29 @@ enum Type derives Debug, Clone {
     Unresolved(str),
     Unknown
 
+    fn primitve_as_string(): str[] {
+        let primitives = [
+            Type::Bool,
+            Type::Str,
+            Type::Char,
+            Type::I8,
+            Type::I16,
+            Type::I32,
+            Type::I64,
+            Type::U8,
+            Type::U16,
+            Type::U32,
+            Type::U64,
+            Type::F64
+        ];
+
+        let as_str: str[] = [];
+        for (let i = 0; i < primitives.size(); i += 1) {
+            as_str.push(primitives[i].to_string());
+        }
+        return as_str;
+    }
+
     fn to_string(self): str {
         match (self) {
             Type::Bool {
@@ -182,6 +205,13 @@ enum Type derives Debug, Clone {
             return true;
         }
 
+        if (self matches Type::Unknown) {
+            return true;
+        }
+        if (actual matches Type::Unknown) {
+            return true;
+        }
+
         if (self matches Type::Vector(ei)) {
             if (actual matches Type::Vector(ai)) {
                 if (ai matches Type::Void) {
@@ -194,6 +224,32 @@ enum Type derives Debug, Clone {
         } else {
             return false;
         }
+    }
+
+    fn vector_depth(self): i64 {
+        let t = self;
+        let n = 0;
+        while (t matches Type::Vector(inner)) {
+            t = inner;
+            n += 1;
+        }
+        return n;
+    }
+
+    fn is_void_vector(self): bool {
+        if (self not matches Type::Vector) {
+            return false;
+        }
+
+        let t = self;
+        while (t matches Type::Vector(inner)) {
+            t = inner;
+        }
+
+        if (t matches Type::Void) {
+            return true;
+        }
+        return false;
     }
 };
 
@@ -573,6 +629,26 @@ struct StructDeclaration derives Debug, Clone {
     IdentifierNode[] struct_derives,
     IdentifierNode[] implementations,
     TypeMethodNode[] methods
+
+    fn get_member_names(self): str[] {
+        let names: str[] = [];
+
+        for (let i = 0; i < self.members.size(); i += 1) {
+            names.push(self.members[i].value.identifier.value);
+        }
+
+        return names;
+    }
+
+    fn get_method_names(self): str[] {
+        let names: str[] = [];
+
+        for (let i = 0; i < self.methods.size(); i += 1) {
+            names.push(self.methods[i].value.identifier.value);
+        }
+
+        return names;
+    }
 };
 
 struct StructDeclarationNode derives Debug, Clone {
@@ -596,6 +672,26 @@ struct EnumDeclaration derives Debug, Clone {
     IdentifierNode[] enum_derives,
     IdentifierNode[] implementations,
     TypeMethodNode[] methods
+
+    fn get_member_names(self): str[] {
+        let names: str[] = [];
+
+        for (let i = 0; i < self.members.size(); i += 1) {
+            names.push(self.members[i].value.identifier.value);
+        }
+
+        return names;
+    }
+
+    fn get_method_names(self): str[] {
+        let names: str[] = [];
+
+        for (let i = 0; i < self.methods.size(); i += 1) {
+            names.push(self.methods[i].value.identifier.value);
+        }
+
+        return names;
+    }
 };
 
 struct EnumDeclarationNode derives Debug, Clone {

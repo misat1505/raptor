@@ -1,0 +1,2 @@
+let x = if (true) { lift zzz; } else if (false) { lift 1; } else { lift "a"; };
+if (x == 1) {}

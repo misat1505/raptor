@@ -1,0 +1,2 @@
+let x = match (zzz) { rest { lift 1; } };
+if (x == 1) {}

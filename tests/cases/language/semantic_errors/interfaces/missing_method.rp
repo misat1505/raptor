@@ -1,0 +1,6 @@
+interface I {
+    fn f(self): i64
+};
+struct S implements I {
+    i64 x
+};

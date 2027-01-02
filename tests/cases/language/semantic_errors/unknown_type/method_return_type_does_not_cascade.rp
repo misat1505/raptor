@@ -1,0 +1,10 @@
+struct S {
+    i64 x
+
+    fn f(self): Foo {
+        return self.x;
+    }
+};
+let s = S { x: 1 };
+let a: str = s.f();
+println(a);

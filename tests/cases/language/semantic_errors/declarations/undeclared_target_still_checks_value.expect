@@ -1,0 +1,4 @@
+compile: fail
+compile-stderr-contains: "error: Variable 'qqq' not declared.\n  --> t.rp:1:1"
+compile-stderr-contains: "error: Variable 'zzz' not declared.\n  --> t.rp:1:7"
+compile-stderr-contains: "finished with 2 errors, 0 warnings."

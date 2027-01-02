@@ -1,2 +1,2 @@
 compile: fail
-compile-stderr-contains: "Array index must be of type `i64`."
+compile-stderr-contains: "Array index must be of type 'i64'."

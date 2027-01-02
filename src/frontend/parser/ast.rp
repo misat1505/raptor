@@ -225,6 +225,32 @@ enum Type derives Debug, Clone {
             return false;
         }
     }
+
+    fn vector_depth(self): i64 {
+        let t = self;
+        let n = 0;
+        while (t matches Type::Vector(inner)) {
+            t = inner;
+            n += 1;
+        }
+        return n;
+    }
+
+    fn is_void_vector(self): bool {
+        if (self not matches Type::Vector) {
+            return false;
+        }
+
+        let t = self;
+        while (t matches Type::Vector(inner)) {
+            t = inner;
+        }
+
+        if (t matches Type::Void) {
+            return true;
+        }
+        return false;
+    }
 };
 
 struct TypeNode derives Debug, Clone {

@@ -1415,7 +1415,7 @@ struct SemanticChecker {
                         self.push_error(
                             &SemanticCheckerError.at(
                                 ErrorSeverity::HIGH,
-                                "An 'if matches' expression requires an 'else' branch.",
+                                "An if expression requires an 'else' branch.",
                                 Span.new(&statement.span.start, &end_pos)
                             )
                         );
@@ -1454,10 +1454,10 @@ struct SemanticChecker {
             let resolved_type = self.resolve_type(&tn.value, &tn.span, true);
             if (resolved_type matches ResultType::Ok(ann)) {
                 if (!ann.compatible(&value_ty)) {
-                    let expected_nests = ann.to_string().count("[]");
-                    let actual_nests = value_ty.to_string().count("[]");
-                    let is_actual_void_array = value_ty.to_string().starts_with("void[]");
-                    if (!(is_actual_void_array && expected_nests == actual_nests)) {
+                    let expected_nests = ann.vector_depth();
+                    let actual_nests = value_ty.vector_depth();
+                    let is_actual_void_array = value_ty.is_void_vector();
+                    if (!(is_actual_void_array && expected_nests >= actual_nests)) {
                         self.push_error(
                             &SemanticCheckerError.expected_found(
                                 ErrorSeverity::HIGH,

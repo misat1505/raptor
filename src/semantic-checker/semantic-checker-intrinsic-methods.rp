@@ -18,7 +18,6 @@ enum CheckForIntrinsicMethodCallData {
 extend SemanticChecker {
     fn check_for_intrinsic_method_call(
         self,
-        &Program program,
         &Type type,
         &MethodCallExpression mc
     ): CheckForIntrinsicMethodCallData {
@@ -43,7 +42,7 @@ extend SemanticChecker {
                         ]);
                     }
 
-                    self.visit_expression(&program, &argument.value.value);
+                    self.visit_expression(&argument.value.value);
 
                     let arg_type = self.read_last();
                     if (arg_type.debug() != vector_inner_type.debug()) {
@@ -82,7 +81,7 @@ extend SemanticChecker {
                         ]);
                     }
 
-                    self.visit_expression(&program, &argument.value.value);
+                    self.visit_expression(&argument.value.value);
 
                     let arg_type = self.read_last();
                     if (arg_type.debug() != type.debug()) {

@@ -1775,6 +1775,140 @@ struct SemanticChecker {
                             m.expression.span
                         )
                     );
+                    for (let i = 0; i < m.match_arms.size(); i += 1) {
+                        let arm = m.match_arms[i];
+                        for (let di = 0; di < program.declared_types.size(); di += 1) {
+                            if (program.declared_types[di].value matches DeclaredType::Enum(ee)) {
+                                if (ee.identifier.value == arm.value.enum_name.value) {
+                                    self.push_definition(
+                                        &arm.value.enum_name.span,
+                                        &program.declared_types[di].span
+                                    );
+                                    self.enum_hover(
+                                        &arm.value.enum_name.value,
+                                        &arm.value.enum_name.span
+                                    );
+                                }
+                            }
+                        }
+
+                        let enum_lookup = SemanticChecker.lookup_enum(
+                            &program,
+                            &arm.value.enum_name.value
+                        );
+                        if (enum_lookup matches OptionEnumDeclaration::Some(ed)) {
+                            let is_variant_valid = false;
+                            for (let vv = 0; vv < ed.members.size(); vv += 1) {
+                                if (
+                                    ed.members[vv].value.identifier.value
+                                        == arm.value.variant_name.value
+                                ) {
+                                    is_variant_valid = true;
+                                    self.push_definition(
+                                        &arm.value.variant_name.span,
+                                        &ed.members[vv].span
+                                    );
+                                    let payload_txt = "";
+                                    if (
+                                        ed.members[vv].value.member_type matches OptionTypeNode::Some(ptn)
+                                    ) {
+                                        payload_txt = "(" + ptn.value.to_string() + ")";
+                                    }
+                                    let contents =
+                                        "```raptor\nenum "
+                                            + arm.value.enum_name.value
+                                            + "::"
+                                            + arm.value.variant_name.value
+                                            + payload_txt
+                                            + "\n```";
+                                    if (self.in_focus(&arm.value.variant_name.span)) {
+                                        self.hovers.push(
+                                            HoverInfo {
+                                                span: arm.value.variant_name.span,
+                                                contents
+                                            }
+                                        );
+                                    }
+                                }
+                            }
+
+                            if (!is_variant_valid) {
+                                self.push_error(
+                                    &SemanticCheckerError.at(
+                                        ErrorSeverity::HIGH,
+                                        "Unknown variant '" + arm.value.variant_name.value + "'.",
+                                        arm.value.variant_name.span
+                                    )
+                                );
+                            }
+                        } else {
+                            self.push_error(
+                                &SemanticCheckerError.at(
+                                    ErrorSeverity::HIGH,
+                                    "Unknown enum '" + arm.value.enum_name.value + "'.",
+                                    arm.value.enum_name.span
+                                )
+                            );
+                        }
+
+                        self.stack.push_scope();
+
+                        if (arm.value.variant_value matches OptionIdentifierNode::Some(bind)) {
+                            let variant_type = if (
+                                enum_lookup matches OptionEnumDeclaration::Some(ed)
+                            ) {
+                                let v = Type::Unknown;
+
+                                for (let vv = 0; vv < ed.members.size(); vv += 1) {
+                                    if (
+                                        ed.members[vv].value.identifier.value
+                                            == arm.value.variant_name.value
+                                    ) {
+                                        if (
+                                            ed.members[vv].value.member_type matches OptionTypeNode::Some(otn)
+                                        ) {
+                                            v = otn.value;
+                                        } else {
+                                            self.push_error(
+                                                &SemanticCheckerError.at(
+                                                    ErrorSeverity::HIGH,
+                                                    "Variant '"
+                                                        + arm.value.variant_name.value
+                                                        + "' has no payload to bind.",
+                                                    bind.span
+                                                )
+                                            );
+                                            v = Type::Unknown;
+                                        }
+                                    }
+                                }
+
+                                lift v;
+                            } else {
+                                lift Type::Unknown;
+                            };
+
+                            let var_decl = self.stack.declare_variable(
+                                &bind.value,
+                                &variant_type,
+                                &bind.span
+                            );
+                            if (var_decl matches ResultSem::Err(e)) {
+                                self.push_error(&e);
+                            }
+                        }
+
+                        self.visit_block(&program, &arm.value.block);
+                        self.unused_warn();
+                        self.stack.pop_scope();
+                    }
+
+                    if (m.rest_arm matches OptionBlockNode::Some(rest_arm)) {
+                        self.stack.push_scope();
+                        self.visit_block(&program, &rest_arm);
+                        self.unused_warn();
+                        self.stack.pop_scope();
+                    }
                 },
                 OptionEnumDeclaration::Some(ed) {
                     for (let i = 0; i < m.match_arms.size(); i += 1) {

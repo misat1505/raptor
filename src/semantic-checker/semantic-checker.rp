@@ -1391,7 +1391,7 @@ struct SemanticChecker {
         }
     }
 
-    fn check_lifting(self, &StatementNode statement, &Span span): void {
+    fn check_lifting(self, &StatementNode statement): void {
         self.lift_frames.push(LiftFrame { ty: OptionType::None, has_lift: false });
         self.visit_statement(&statement);
         let frame = self.lift_frames[self.lift_frames.size() - 1];
@@ -1409,11 +1409,14 @@ struct SemanticChecker {
                         self.require_lifting_branch(&else_block);
                     },
                     OptionBlockNode::None {
+                        let end_pos = cond.if_block.span.start.clone();
+                        end_pos.column += 1;
+                        end_pos.offset += 1;
                         self.push_error(
                             &SemanticCheckerError.at(
                                 ErrorSeverity::HIGH,
-                                "An if expression requires an 'else' branch.",
-                                span
+                                "An 'if matches' expression requires an 'else' branch.",
+                                Span.new(&statement.span.start, &end_pos)
                             )
                         );
                     }
@@ -2185,7 +2188,7 @@ struct SemanticChecker {
                 self.check_method_call(&mc, &expression.span);
             },
             Expression::Lifting(statement) {
-                self.check_lifting(&statement, &expression.span);
+                self.check_lifting(&statement);
             }
         }
     }

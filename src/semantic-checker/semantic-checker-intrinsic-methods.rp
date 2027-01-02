@@ -34,6 +34,7 @@ extend SemanticChecker {
                     let argument = mc.arguments[0];
 
                     if (argument.value.passed_by matches PassedBy::Reference) {
+                        self.visit_expression(&argument.value.value);
                         return CheckForIntrinsicMethodCallData::ErrorInCall([
                             ErrorInCall.new(
                                 &"Argument of method 'push' must be passed by value.",

@@ -136,6 +136,8 @@ struct StdTypeChecker {
                     arg_spans[1]
                 ));
             }
+
+            return ResultType::Ok(Type::Void);
         }
 
         if (arg_types[0] not matches Type::Unknown) {

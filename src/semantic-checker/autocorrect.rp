@@ -22,7 +22,12 @@ struct Autocorrect {
             }
         }
 
-        if (best_score >= text.size()) {
+        let max_distance = text.size() / 3;
+        if (max_distance < 1) {
+            max_distance = 1;
+        }
+
+        if (best_score > max_distance || best_score >= text.size()) {
             return OptionStr::None;
         }
 

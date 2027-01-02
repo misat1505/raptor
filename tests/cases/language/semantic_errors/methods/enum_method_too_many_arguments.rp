@@ -1,0 +1,13 @@
+enum E {
+    A
+
+    fn f(self, i64 a): i64 {
+        return a;
+    }
+
+    fn make(): E {
+        return E::A;
+    }
+};
+let e = E.make();
+e.f(1, 2, 3);

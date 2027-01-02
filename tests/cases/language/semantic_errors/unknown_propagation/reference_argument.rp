@@ -1,0 +1,4 @@
+fn f(&str a): void {
+    println(a);
+}
+f(&zzz);

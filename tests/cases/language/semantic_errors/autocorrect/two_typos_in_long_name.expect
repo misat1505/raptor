@@ -1,0 +1,3 @@
+compile: fail
+compile-stderr-contains: "error: Variable 'lenght' not declared. Hint: similar symbol found: 'length'\n  --> t.rp:3:9"
+compile-stderr-contains: "finished with 1 errors, 0 warnings."

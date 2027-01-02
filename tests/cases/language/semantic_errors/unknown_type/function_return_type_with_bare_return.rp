@@ -1,0 +1,4 @@
+fn k(): Foo {
+    return;
+}
+k();

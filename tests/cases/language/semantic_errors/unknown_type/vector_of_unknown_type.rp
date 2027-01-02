@@ -1,0 +1,6 @@
+fn f(Foo[] a): void {
+    a.push(1);
+    let n: i64 = a.size();
+    println(n as str);
+}
+f([1]);

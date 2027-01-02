@@ -1,0 +1,4 @@
+compile: fail
+compile-stderr-contains: "error: Unknown function 'foo'.\n  --> t.rp:1:9"
+compile-stderr-contains: "error: Variable 'zzz' not declared.\n  --> t.rp:1:13"
+compile-stderr-contains: "finished with 2 errors, 0 warnings."

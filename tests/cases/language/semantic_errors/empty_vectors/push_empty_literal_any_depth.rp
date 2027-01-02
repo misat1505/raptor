@@ -1,0 +1,6 @@
+let a: i64[][] = [];
+let b: i64[][][] = [];
+a.push([]);
+b.push([]);
+b.push([[]]);
+println((a.size() + b.size()) as str);

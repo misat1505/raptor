@@ -1,0 +1,4 @@
+compile: fail
+compile-stderr-contains: "error: Unknown struct 'Q'.\n  --> t.rp:1:9"
+compile-stderr-contains: "error: Variable 'zzz' not declared.\n  --> t.rp:1:16"
+compile-stderr-contains: "finished with 2 errors, 0 warnings."

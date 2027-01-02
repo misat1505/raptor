@@ -1,0 +1,4 @@
+compile: fail
+compile-stderr-contains: "error: Struct 'P' has no field 'z'.\n  --> t.rp:14:3"
+compile-stderr-contains: "error: Variable 'zzz' not declared.\n  --> t.rp:14:7"
+compile-stderr-contains: "finished with 2 errors, 0 warnings."

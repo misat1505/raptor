@@ -1,0 +1,4 @@
+compile: fail
+compile-stderr-contains: "error: Method 'push' expects exactly 1 arguments, but 3 were provided.\n  --> t.rp:2:11"
+compile-stderr-contains: "error: Method 'push' expects exactly 1 arguments, but 3 were provided.\n  --> t.rp:2:14"
+compile-stderr-contains: "finished with 2 errors, 0 warnings."

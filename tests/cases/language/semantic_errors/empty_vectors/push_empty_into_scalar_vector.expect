@@ -1,0 +1,3 @@
+compile: fail
+compile-stderr-contains: "error: Method 'push' expects an argument of type 'i64', but 'void[]' was provided.\n  --> t.rp:2:8"
+compile-stderr-contains: "finished with 1 errors, 0 warnings."

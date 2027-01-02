@@ -1,0 +1,7 @@
+struct S {
+    Foo f
+};
+let s = S { f: 1 };
+s.f = 2;
+let a: str = s.f;
+println(a);

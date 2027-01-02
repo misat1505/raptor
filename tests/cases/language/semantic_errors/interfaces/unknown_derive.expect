@@ -1,0 +1,3 @@
+compile: fail
+compile-stderr-contains: "error: Unknown derive 'Nope' on type 'S': there is neither a built-in derive macro (Debug, Json, Clone) nor an interface with that name.\n  --> t.rp:1:18"
+compile-stderr-contains: "finished with 1 errors, 0 warnings."

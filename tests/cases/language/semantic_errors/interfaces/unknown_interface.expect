@@ -1,0 +1,3 @@
+compile: fail
+compile-stderr-contains: "error: Type 'S' implements unknown interface 'J'.\n  --> t.rp:1:21"
+compile-stderr-contains: "finished with 1 errors, 0 warnings."

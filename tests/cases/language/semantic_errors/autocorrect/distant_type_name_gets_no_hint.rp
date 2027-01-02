@@ -1,0 +1,3 @@
+let a: Foo = 1;
+let b: Bar = 2;
+println((a as str) + (b as str));

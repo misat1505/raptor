@@ -1,0 +1,2 @@
+compile: fail
+compile-stderr-contains: "error: Redeclaration of 'S'.\n  --> t.rp:2:6"

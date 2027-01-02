@@ -1,0 +1,4 @@
+in-place: yes
+compile: fail
+compile-stderr-contains: "Redeclaration of 'Shape' across imported modules."
+compile-stderr-contains: "lib/collision_decls.rp:10:11"

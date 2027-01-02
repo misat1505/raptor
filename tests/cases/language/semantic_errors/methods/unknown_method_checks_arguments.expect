@@ -1,0 +1,4 @@
+compile: fail
+compile-stderr-contains: "error: Method 'gett' doesn't exist on type 'P'. Hint: similar method found: 'get'\n  --> t.rp:14:3"
+compile-stderr-contains: "error: Variable 'zzz' not declared.\n  --> t.rp:14:8"
+compile-stderr-contains: "finished with 2 errors, 0 warnings."

@@ -1,0 +1,4 @@
+fn f(): i64 {
+    return zzz;
+}
+println(f() as str);

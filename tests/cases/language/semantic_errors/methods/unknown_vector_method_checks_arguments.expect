@@ -1,0 +1,4 @@
+compile: fail
+compile-stderr-contains: "error: Method 'pus' not found on type 'i64[]'. Hint: similar method found: 'push'\n  --> t.rp:2:3"
+compile-stderr-contains: "error: Variable 'zzz' not declared.\n  --> t.rp:2:7"
+compile-stderr-contains: "finished with 2 errors, 0 warnings."

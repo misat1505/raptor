@@ -1,0 +1,3 @@
+compile: fail
+compile-stderr-contains: "error: vector_push expected element of type 'i64', but got 'str'.\n  --> t.rp:2:17"
+compile-stderr-contains: "finished with 1 errors, 0 warnings."

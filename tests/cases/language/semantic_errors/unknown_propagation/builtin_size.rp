@@ -1,0 +1,2 @@
+let n: i64 = vector_size(&zzz);
+println(n as str);

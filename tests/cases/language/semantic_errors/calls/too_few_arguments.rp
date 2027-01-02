@@ -1,0 +1,4 @@
+fn f(i64 a, i64 b): i64 {
+    return a + b;
+}
+println(f(1) as str);

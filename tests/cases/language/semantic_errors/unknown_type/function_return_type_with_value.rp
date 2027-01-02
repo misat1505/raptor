@@ -1,0 +1,5 @@
+fn h(): Foo {
+    return 1;
+}
+let a: str = h();
+println(a);

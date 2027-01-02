@@ -1,0 +1,2 @@
+let v = [1, "a", "b", true];
+if (v.size() == 0) {}

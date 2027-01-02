@@ -1,0 +1,9 @@
+enum E {
+    A,
+    B(i64)
+};
+let e = E::A;
+match (e) {
+    Ee::A {},
+    E::B(v) { println(v as str); }
+}

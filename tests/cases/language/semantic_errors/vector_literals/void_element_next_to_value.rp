@@ -1,0 +1,2 @@
+let c = [1, println("x")];
+println(c.size() as str);

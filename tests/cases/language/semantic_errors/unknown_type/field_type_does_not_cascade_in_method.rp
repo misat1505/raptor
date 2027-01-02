@@ -1,0 +1,9 @@
+struct S {
+    Foo f
+
+    fn g(self): i64 {
+        return self.f;
+    }
+};
+let s = S { f: 1 };
+println(s.g() as str);

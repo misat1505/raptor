@@ -1,0 +1,3 @@
+compile: fail
+compile-stderr-contains: "error: Method 'gett' doesn't exist on type 'P'. Hint: similar method found: 'get'\n  --> t.rp:14:16"
+compile-stderr-contains: "finished with 1 errors, 0 warnings."

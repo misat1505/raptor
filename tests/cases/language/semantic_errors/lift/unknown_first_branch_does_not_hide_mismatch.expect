@@ -1,0 +1,4 @@
+compile: fail
+compile-stderr-contains: "error: Variable 'zzz' not declared.\n  --> t.rp:1:26"
+compile-stderr-contains: "error: All lift statements of a match or if expression must lift the same type.\n  expected: i64\n  found:    str\n  --> t.rp:1:73"
+compile-stderr-contains: "finished with 2 errors, 0 warnings."

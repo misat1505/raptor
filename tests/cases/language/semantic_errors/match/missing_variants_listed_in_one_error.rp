@@ -1,0 +1,5 @@
+enum C { R, G, B };
+let c = C::R;
+match (c) {
+    C::R {}
+}

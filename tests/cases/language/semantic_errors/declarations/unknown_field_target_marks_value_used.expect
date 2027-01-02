@@ -1,0 +1,3 @@
+compile: fail
+compile-stderr-contains: "error: Struct 'P' has no field 'z'.\n  --> t.rp:15:3"
+compile-stderr-contains: "finished with 1 errors, 0 warnings."

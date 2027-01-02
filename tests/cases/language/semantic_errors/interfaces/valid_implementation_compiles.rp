@@ -1,0 +1,12 @@
+interface I {
+    fn f(self): i64
+};
+struct S implements I {
+    i64 x
+
+    fn f(self): i64 {
+        return self.x;
+    }
+};
+let s = S { x: 5 };
+println(s.f() as str);

@@ -1,0 +1,3 @@
+let v: i64[] = [1];
+v = [[]];
+println(v.size() as str);

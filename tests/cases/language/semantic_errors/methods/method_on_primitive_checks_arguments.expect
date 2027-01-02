@@ -1,0 +1,4 @@
+compile: fail
+compile-stderr-contains: "error: Cannot call methods on type 'i64'.\n  --> t.rp:2:3"
+compile-stderr-contains: "error: Variable 'zzz' not declared.\n  --> t.rp:2:7"
+compile-stderr-contains: "finished with 2 errors, 0 warnings."

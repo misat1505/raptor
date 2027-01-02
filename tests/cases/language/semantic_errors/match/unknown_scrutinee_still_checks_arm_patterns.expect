@@ -1,0 +1,5 @@
+compile: fail
+compile-stderr-contains: "error: Variable 'zzz' not declared.\n  --> t.rp:5:8"
+compile-stderr-contains: "error: Unknown variant 'C' on enum 'E'.\n  --> t.rp:6:8"
+compile-stderr-contains: "error: Unknown enum 'G'.\n  --> t.rp:7:5"
+compile-stderr-contains: "finished with 3 errors, 0 warnings."

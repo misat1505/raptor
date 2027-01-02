@@ -1,0 +1,2 @@
+fn S(): void {}
+struct S { i64 x };

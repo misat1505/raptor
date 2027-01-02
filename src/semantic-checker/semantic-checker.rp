@@ -1454,15 +1454,20 @@ struct SemanticChecker {
             let resolved_type = self.resolve_type(&tn.value, &tn.span, true);
             if (resolved_type matches ResultType::Ok(ann)) {
                 if (!ann.compatible(&value_ty)) {
-                    self.push_error(
-                        &SemanticCheckerError.expected_found(
-                            ErrorSeverity::HIGH,
-                            "Type annotation does not match initializer.",
-                            ann.to_string(),
-                            value_ty.to_string(),
-                            decl.value.span
-                        )
-                    );
+                    let expected_nests = ann.to_string().count("[]");
+                    let actual_nests = value_ty.to_string().count("[]");
+                    let is_actual_void_array = value_ty.to_string().starts_with("void[]");
+                    if (!(is_actual_void_array && expected_nests == actual_nests)) {
+                        self.push_error(
+                            &SemanticCheckerError.expected_found(
+                                ErrorSeverity::HIGH,
+                                "Type annotation does not match initializer.",
+                                ann.to_string(),
+                                value_ty.to_string(),
+                                decl.value.span
+                            )
+                        );
+                    }
                 }
                 final_ty = ann;
             } else {

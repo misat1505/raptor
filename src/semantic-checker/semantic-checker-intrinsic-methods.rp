@@ -47,17 +47,27 @@ extend SemanticChecker {
 
                     let arg_type = self.read_last();
                     if (arg_type.debug() != vector_inner_type.debug()) {
-                        if (arg_type not matches Type::Unknown) {
-                            return CheckForIntrinsicMethodCallData::ErrorInCall([
-                                ErrorInCall.new(
-                                    &"Method 'push' expects an argument of type '"
-                                        + vector_inner_type.to_string()
-                                        + "', but '"
-                                        + arg_type.to_string()
-                                        + "' was provided.",
-                                    &argument.span
-                                )
-                            ]);
+                        if (vector_inner_type not matches Type::Unknown) {
+                            if (arg_type not matches Type::Unknown) {
+                                let expected_nests = vector_inner_type.to_string().count("[]");
+                                let actual_nests = arg_type.to_string().count("[]");
+
+                                let is_actual_void_array = arg_type.to_string().starts_with(
+                                    "void[]"
+                                );
+                                if (!(is_actual_void_array && expected_nests == actual_nests)) {
+                                    return CheckForIntrinsicMethodCallData::ErrorInCall([
+                                        ErrorInCall.new(
+                                            &"Method 'push' expects an argument of type '"
+                                                + vector_inner_type.to_string()
+                                                + "', but '"
+                                                + arg_type.to_string()
+                                                + "' was provided.",
+                                            &argument.span
+                                        )
+                                    ]);
+                                }
+                            }
                         }
                     }
 

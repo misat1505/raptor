@@ -197,6 +197,14 @@ struct StaticCheckerStack {
                     if (prev.eq(&value)) {
                         return ResultSem::Ok;
                     }
+
+                    let expected_nests = prev.to_string().count("[]");
+                    let actual_nests = value.to_string().count("[]");
+                    let is_actual_void_array = value.to_string().starts_with("void[]");
+                    if (is_actual_void_array && expected_nests == actual_nests) {
+                        return ResultSem::Ok;
+                    }
+
                     return ResultSem::Err(SemanticCheckerError.new(
                         ErrorSeverity::HIGH,
                         "Cannot assign '"
